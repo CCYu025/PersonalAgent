@@ -45,8 +45,12 @@ cd frontend && npm run dev
 - **Undo DB 機制**：確認後**立即**寫入 `pending_undo`（非前端計時控制）；5 秒後前端呼叫 `PATCH /api/tasks/{id}/commit` 轉 `done`
 - **排程確認刪除**：`/report/confirm` 接收 `schedule_ids`，透過 DB `id` 直接刪除排程（不依賴字串比對）
 - **SSE 端點**：`GET /api/report` 必須回傳 `StreamingResponse`；排程 task 先以 `schedule_task` 事件 emit，Claude 只補充非排程項目
+- **Claude 輸出格式**：`stream_report` prompt 要求 Claude 第一行輸出純文字情境摘要（不加「- 」），之後才是 bullet 任務；前端 `onChunk` 以非 bullet 行更新 `reportSummary` state 顯示於任務清單上方
+- **排程 badge**：`TaskItem` 對 `scheduleId != null` 的任務顯示「排程」標籤；所有任務預設未勾選，不論來源
 - **System prompt 順序**：個人設定 > Layer 3 長期記憶 > Layer 2 近 3 天 > 今日排程（已列出，勿重複生成）
+- **System prompt 排除清單**：`build_system_prompt` 必須將 `completed_today` 作為獨立「絕對排除清單」傳入，防止 Claude 重新列出當日已確認的工作
 - **冷啟動**：settings 空 AND memories 空 → 不呼叫 Claude，回傳 `cold_start` 事件引導填設定
+- **孤兒排程清理**：`cleanup_stale_pending_undo`（啟動時執行）會刪除今日已 done 且描述相同的 active 排程，彌補舊版 scheduleId 未傳導致排程無法刪除的問題；已知邊界條件：同日同描述的多筆排程會被全數刪除
 - **敏感檔案**：`backend/.env` 含 API Key，**絕對不能 commit**；`backend/agent.db` 是本地資料，也不 commit
 
 ## 必要工作流程
@@ -62,7 +66,7 @@ cd frontend && npm run dev
 ## 測試方法
 
 1. 執行 `start.bat`，等待瀏覽器開啟 `http://localhost:5173`
-2. 匯報流程：點擊「匯報」→ 排程項目以原文出現（非 Claude 重新生成）→ 勾選確認 → 5 秒後再次匯報 → 已確認項目不再出現 → 排程頁面確認該排程消失
+2. 匯報流程：點擊「匯報」→ header 顯示日期（如「5月14日（三）下午02:27」）→ Claude 情境摘要顯示於任務上方 → 排程項目以原文出現並附「排程」badge → 所有任務預設未勾選 → 勾選確認 → 5 秒後再次匯報 → 已確認項目不再出現 → 排程頁面確認該排程消失
 3. 排程流程：新增排程 → 5 秒 Undo 視窗 → 排程出現在列表
 4. 瀏覽器 console 無 React render 錯誤
 

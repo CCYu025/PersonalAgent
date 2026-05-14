@@ -9,6 +9,7 @@ export default function TaskItem({ task, checked, onChange }) {
       <span className={checked ? "task-desc checked" : "task-desc"}>
         {task.description}
       </span>
+      {task.scheduleId != null && <span className="schedule-badge">排程</span>}
     </label>
   );
 }

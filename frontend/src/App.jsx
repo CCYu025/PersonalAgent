@@ -28,6 +28,7 @@ export default function App() {
   const [showAddForm, setShowAddForm] = useState(false);
   const [loading, setLoading] = useState(false);
   const [undoItems, setUndoItems] = useState(null);
+  const [reportSummary, setReportSummary] = useState("");
   const undoTimerRef = useRef(null);
 
   // 頂層 commit timer：不依賴任何 view，view 切換也不中斷
@@ -68,6 +69,8 @@ export default function App() {
     setUndoItems(null);
 
     const timestamp = new Date().toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit" });
+    const dateStr = new Date().toLocaleDateString("zh-TW", { month: "numeric", day: "numeric", weekday: "short" });
+    setReportSummary("");
     let buffer = "";
 
     // Use a ref so callbacks always see the latest tasks without stale closure
@@ -77,16 +80,22 @@ export default function App() {
       (chunk) => {
         buffer += chunk;
         const lines = buffer.split("\n");
+        // Filter out Claude lines that duplicate any schedule_task already in the list
+        const scheduledDescs = new Set(scheduledTasksRef.current.map((t) => t.description));
         const claudeTasks = lines
           .filter((l) => /^[-•]\s/.test(l.trim()))
           .map((l) => l.replace(/^[-•]\s*/, "").trim())
-          .filter((l) => l.length > 0)
+          .filter((l) => l.length > 0 && !scheduledDescs.has(l))
           .map((desc, i) => ({ id: Date.now() + i, description: desc, scheduleId: null }));
         setTasks([...scheduledTasksRef.current, ...claudeTasks]);
+        const nonBulletLines = lines.filter(
+          (l) => l.trim().length > 0 && !/^[-•]\s/.test(l.trim())
+        );
+        if (nonBulletLines.length > 0) setReportSummary(nonBulletLines[0]);
       },
       () => {
         setLoading(false);
-        addSection({ type: "report_header", timestamp });
+        addSection({ type: "report_header", timestamp, dateStr });
       },
       (errorType) => {
         setLoading(false);
@@ -208,7 +217,7 @@ export default function App() {
       );
       if (sec.type === "report_header") return (
         <div key={i} className="section">
-          <div className="section-divider">匯報 {sec.timestamp}</div>
+          <div className="section-divider">匯報 {sec.dateStr} {sec.timestamp}</div>
         </div>
       );
       if (sec.type === "report_confirm") return (
@@ -254,8 +263,9 @@ export default function App() {
       <InfoBox>
         {renderSections()}
 
-        {(loading || (!loading && view === VIEWS.REPORT && tasks.length > 0)) && (
+        {(loading || (!loading && view === VIEWS.REPORT && (tasks.length > 0 || reportSummary))) && (
           <div className="section">
+            {reportSummary && <p className="ai-feedback">{reportSummary}</p>}
             {loading && tasks.length === 0 && <p className="loading-hint">生成中...</p>}
             {tasks.map((t) => (
               <TaskItem key={t.id} task={t} checked={checkedIds.has(t.id)} onChange={toggleCheck} />

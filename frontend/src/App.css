@@ -83,6 +83,15 @@ body {
 .task-item input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; }
 .task-desc { font-size: 15px; }
 .task-desc.checked { text-decoration: line-through; color: #888; }
+.schedule-badge {
+  font-size: 11px;
+  color: #888;
+  border: 1px solid #ddd;
+  border-radius: 3px;
+  padding: 0 4px;
+  margin-left: 2px;
+  line-height: 1.6;
+}
 
 /* Schedule */
 .schedule-item {

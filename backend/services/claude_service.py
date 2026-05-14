@@ -38,7 +38,12 @@ def build_system_prompt(
 
     if schedules:
         sched_text = "\n".join(f"- {s['description']}" for s in schedules)
-        parts.append(f"\n## 今日排程（已直接列入待辦清單，請勿重複生成）\n{sched_text}")
+        parts.append(
+            f"\n## 今日排程（已直接顯示給用戶，絕對禁止重複輸出）\n"
+            f"以下項目已自動列入待辦清單，**你的輸出中不得出現任何與以下項目相同或相似的內容**：\n"
+            f"{sched_text}\n"
+            f"你只需補充以上排程之外的其他工作事項。若無其他事項，請直接輸出空白。"
+        )
 
     if completed_today:
         parts.append(
@@ -56,9 +61,10 @@ def stream_report(system: str, today: str) -> Generator:
     client = get_client()
     prompt = (
         f"今天是 {today}。\n"
-        "今日排程項目已直接列入清單，請根據背景資訊補充排程以外的其他待辦事項（如來自記憶的工作）。\n"
-        "若無其他待辦事項，請輸出空白即可，不要重複排程內容。\n"
-        "格式：每行一個項目，以「- 」開頭，不加編號，不加額外說明。"
+        "請先輸出一句話的情境摘要（不超過 30 字），內容可包含：今日已完成工作數量、整體進度狀態、或值得注意的事項。\n"
+        "摘要後換行，再列出排程以外的其他待辦事項（若無則省略，不輸出任何 bullet）。\n"
+        "不要重複排程內容。\n"
+        "格式：\n第一行：情境摘要（純文字，不加「- 」）\n後續行：- 待辦事項（若有）"
     )
     with client.messages.stream(
         model="claude-sonnet-4-6",

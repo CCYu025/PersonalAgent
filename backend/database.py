@@ -70,7 +70,26 @@ def init_db():
 
 
 def cleanup_stale_pending_undo():
-    """啟動時清理上次未完成的 pending_undo 資料"""
+    """啟動時清理上次未完成的 pending_undo 資料，以及孤兒排程。"""
+    from datetime import date
+    today = date.today().isoformat()
     with get_db() as conn:
         conn.execute("DELETE FROM tasks WHERE status = 'pending_undo'")
         conn.execute("UPDATE schedules SET status = 'active' WHERE status = 'pending_undo'")
+
+        # Orphaned schedule cleanup: today's active schedules whose descriptions already appear
+        # in confirmed (done) tasks — these were confirmed without a schedule_id link (old bug).
+        # We use description matching here only because the id association was never recorded;
+        # the DELETE itself still uses schedule.id to avoid false broader deletes.
+        done_descs = {
+            r[0] for r in conn.execute(
+                "SELECT description FROM tasks WHERE date = ? AND status = 'done'", (today,)
+            )
+        }
+        if done_descs:
+            today_scheds = conn.execute(
+                "SELECT id, description FROM schedules WHERE date = ? AND status = 'active'", (today,)
+            ).fetchall()
+            for row in today_scheds:
+                if row[1] in done_descs:
+                    conn.execute("DELETE FROM schedules WHERE id = ?", (row[0],))
