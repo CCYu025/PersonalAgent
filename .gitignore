@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# 環境變數（含 ANTHROPIC_API_KEY，絕對不 commit）
+backend/.env
+
+# 資料庫（本地用戶資料）
+backend/agent.db
+
+# Node.js
+node_modules/
+frontend/dist/
+frontend/dist-ssr/
+frontend/*.local
+
+# 編輯器
+.vscode/
+.idea/
+*.suo
+*.DS_Store
+
+# Log
+*.log
+npm-debug.log*

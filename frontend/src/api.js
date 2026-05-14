@@ -1,0 +1,94 @@
+const BASE = "http://localhost:8001/api";
+
+export async function getSchedules() {
+  const res = await fetch(`${BASE}/schedules`);
+  if (!res.ok) throw new Error("Failed to fetch schedules");
+  return res.json();
+}
+
+export async function createSchedule(date, description) {
+  const res = await fetch(`${BASE}/schedules`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ date, description }),
+  });
+  if (!res.ok) throw new Error("Failed to create schedule");
+  return res.json();
+}
+
+export async function commitSchedule(id) {
+  const res = await fetch(`${BASE}/schedules/${id}/commit`, { method: "PATCH" });
+  if (!res.ok) throw new Error("Failed to commit schedule");
+  return res.json();
+}
+
+export async function deleteSchedule(id) {
+  const res = await fetch(`${BASE}/schedules/${id}`, { method: "DELETE" });
+  if (!res.ok && res.status !== 204) throw new Error("Failed to delete schedule");
+}
+
+export async function confirmReport(taskIds, descriptions, scheduleIds = []) {
+  const res = await fetch(`${BASE}/report/confirm`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ task_ids: taskIds, descriptions, schedule_ids: scheduleIds }),
+  });
+  if (!res.ok) throw new Error("Failed to confirm report");
+  return res.json();
+}
+
+export async function commitTask(id) {
+  const res = await fetch(`${BASE}/tasks/${id}/commit`, { method: "PATCH" });
+  if (!res.ok) throw new Error("Failed to commit task");
+  return res.json();
+}
+
+export async function deleteTask(id) {
+  const res = await fetch(`${BASE}/tasks/${id}`, { method: "DELETE" });
+  if (!res.ok && res.status !== 204) throw new Error("Failed to delete task");
+}
+
+export async function getSettings() {
+  const res = await fetch(`${BASE}/settings`);
+  if (!res.ok) throw new Error("Failed to fetch settings");
+  return res.json();
+}
+
+export async function updateSettings(profile) {
+  const res = await fetch(`${BASE}/settings`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ profile }),
+  });
+  if (!res.ok) throw new Error("Failed to update settings");
+  return res.json();
+}
+
+export function streamReport(onChunk, onDone, onError, onColdStart, onScheduleTask) {
+  const eventSource = new EventSource(`${BASE}/report`);
+
+  eventSource.onmessage = (e) => {
+    const data = JSON.parse(e.data);
+    if (data.type === "cold_start") {
+      onColdStart?.();
+      eventSource.close();
+    } else if (data.type === "schedule_task") {
+      onScheduleTask?.(data.schedule_id, data.description);
+    } else if (data.type === "chunk") {
+      onChunk(data.text);
+    } else if (data.type === "done") {
+      onDone();
+      eventSource.close();
+    } else if (data.type === "error") {
+      onError(data.error_type, data.message);
+      eventSource.close();
+    }
+  };
+
+  eventSource.onerror = () => {
+    onError("network", "無法連線，請確認網路狀態");
+    eventSource.close();
+  };
+
+  return () => eventSource.close();
+}
