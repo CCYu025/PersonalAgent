@@ -27,6 +27,16 @@ export async function deleteSchedule(id) {
   if (!res.ok && res.status !== 204) throw new Error("Failed to delete schedule");
 }
 
+export async function updateSchedule(id, date, description) {
+  const res = await fetch(`${BASE}/schedules/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ date, description }),
+  });
+  if (!res.ok) throw new Error("Failed to update schedule");
+  return res.json();
+}
+
 export async function confirmReport(taskIds, descriptions, scheduleIds = []) {
   const res = await fetch(`${BASE}/report/confirm`, {
     method: "POST",

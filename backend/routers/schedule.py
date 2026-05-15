@@ -61,6 +61,30 @@ def commit_schedule(schedule_id: int):
     return {"id": schedule_id, "status": "active"}
 
 
+class ScheduleUpdate(BaseModel):
+    date: str
+    description: str
+
+
+@router.patch("/schedules/{schedule_id}")
+def update_schedule(schedule_id: int, body: ScheduleUpdate):
+    if not body.date or not body.description.strip():
+        raise HTTPException(status_code=422, detail="date and description are required")
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT id, status FROM schedules WHERE id = ?", (schedule_id,)
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Schedule not found")
+        if row["status"] != "active":
+            raise HTTPException(status_code=409, detail="Only active schedules can be updated")
+        conn.execute(
+            "UPDATE schedules SET date = ?, description = ? WHERE id = ?",
+            (body.date, body.description.strip(), schedule_id),
+        )
+    return {"id": schedule_id, "date": body.date, "description": body.description.strip(), "status": "active"}
+
+
 @router.delete("/schedules/{schedule_id}", status_code=204)
 def delete_schedule(schedule_id: int):
     with get_db() as conn:

@@ -53,6 +53,7 @@ cd frontend && npm run dev
 - **冷啟動**：settings 空 AND memories 空 → 不呼叫 Claude，回傳 `cold_start` 事件引導填設定
 - **孤兒排程清理**：`cleanup_stale_pending_undo`（啟動時執行）會刪除今日已 done 且描述相同的 active 排程，彌補舊版 scheduleId 未傳導致排程無法刪除的問題；已知邊界條件：同日同描述的多筆排程會被全數刪除
 - **SSE terminated 旗標**：`streamReport`（`api.js`）在 `cold_start`、`done`、`error` 三個 terminal 事件 callback 呼叫前設置 `terminated = true`；`onerror` 首先檢查此旗標——FastAPI StreamingResponse generator 結束後伺服器會關閉 HTTP 連線，瀏覽器 EventSource 會誤觸 `onerror`，旗標防止 `onError` callback 被重複執行導致 state 不一致；**不可移除此旗標邏輯**
+- **排程修改限制**：`PATCH /schedules/{id}` 只允許 `status='active'` 的排程被修改；`pending_undo` 狀態（undo 視窗期間）的排程回傳 409——修改排程狀態機時須同步評估此防衛邏輯
 - **敏感檔案**：`backend/.env` 含 API Key，**絕對不能 commit**；`backend/agent.db` 是本地資料，也不 commit
 
 ## 必要工作流程

@@ -14,6 +14,7 @@ import {
   createSchedule,
   commitSchedule,
   deleteSchedule,
+  updateSchedule,
 } from "./api";
 import "./App.css";
 
@@ -193,6 +194,17 @@ export default function App() {
     }
   }
 
+  async function handleEditSchedule(id, date, description) {
+    try {
+      await updateSchedule(id, date, description);
+      setSchedules((prev) =>
+        prev.map((s) => (s.id === id ? { ...s, date, description } : s))
+      );
+    } catch {
+      addSection({ type: "error", message: "修改排程失敗，請重試。" });
+    }
+  }
+
   function handleUndoSchedule() {
     undoItems?.forEach((item) => item.undo());
     setUndoItems(null);
@@ -298,12 +310,12 @@ export default function App() {
           <div className="section">
             {schedules.length === 0 && !showAddForm && <p className="empty-hint">目前沒有排程。</p>}
             {schedules.map((s) => (
-              <ScheduleItem key={s.id} schedule={s} onDelete={handleDeleteSchedule} />
+              <ScheduleItem key={s.id} schedule={s} onDelete={handleDeleteSchedule} onEdit={handleEditSchedule} />
             ))}
             {showAddForm ? (
               <AddScheduleForm onAdd={handleAddSchedule} onCancel={() => setShowAddForm(false)} />
             ) : (
-              <button className="add-btn" onClick={() => setShowAddForm(true)}>+</button>
+              <button className="add-schedule-btn" onClick={() => setShowAddForm(true)}>＋ 新增排程</button>
             )}
             {undoItems && (
               <ConfirmBar disabled={false} onConfirm={() => {}} undoItems={undoItems} onUndo={handleUndoSchedule} />

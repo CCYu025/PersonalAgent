@@ -102,35 +102,56 @@ body {
 }
 .schedule-date { font-size: 13px; color: #666; min-width: 80px; }
 .schedule-desc { flex: 1; font-size: 15px; }
+.edit-btn {
+  background: none;
+  border: 1px solid #aaa;
+  border-radius: 4px;
+  color: #555;
+  font-size: 13px;
+  padding: 2px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+.edit-btn:hover { background: #eee; color: #222; }
+
 .delete-btn {
   background: none;
-  border: none;
-  color: #bbb;
-  font-size: 18px;
+  border: 1px solid #aaa;
+  border-radius: 4px;
+  color: #555;
+  font-size: 13px;
+  padding: 2px 8px;
   cursor: pointer;
-  padding: 0 4px;
-  opacity: 0;
-  transition: opacity 0.15s, color 0.15s;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
 }
-.schedule-item:hover .delete-btn { opacity: 1; }
-.delete-btn:hover { color: #e55; }
+.delete-btn:hover { background: #fee; color: #c33; border-color: #e55; }
 
-/* Add button */
-.add-btn {
-  width: 36px;
-  height: 36px;
-  border: 2px solid #333;
-  border-radius: 50%;
+/* Add schedule button */
+.add-schedule-btn {
+  width: 100%;
+  padding: 8px 0;
+  border: 1px dashed #aaa;
+  border-radius: 4px;
   background: #fff;
-  font-size: 22px;
+  color: #555;
+  font-size: 14px;
   cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   margin-top: 4px;
-  transition: background 0.15s;
+  text-align: center;
+  transition: background 0.15s, border-color 0.15s;
 }
-.add-btn:hover { background: #eee; }
+.add-schedule-btn:hover { background: #f5f5f5; border-color: #888; color: #222; }
+
+.schedule-item--editing {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  padding: 12px;
+}
 
 /* Confirm Bar */
 .confirm-bar {
