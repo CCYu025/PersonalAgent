@@ -251,6 +251,18 @@ body {
 }
 .settings-message { font-size: 13px; color: #444; }
 
+/* Completed tasks in report view */
+.completed-section {
+  border-bottom: 1px solid #eee;
+  padding-bottom: 6px;
+  margin-bottom: 4px;
+}
+.completed-report-item {
+  font-size: 14px;
+  color: #aaa;
+  padding: 2px 0;
+}
+
 /* Misc */
 .ai-feedback { font-size: 13px; color: #666; font-style: italic; margin-top: 4px; }
 .done-item { font-size: 14px; color: #4a4; }

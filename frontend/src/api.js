@@ -64,28 +64,35 @@ export async function updateSettings(profile) {
   return res.json();
 }
 
-export function streamReport(onChunk, onDone, onError, onColdStart, onScheduleTask) {
+export function streamReport(onChunk, onDone, onError, onColdStart, onScheduleTask, onCompletedTask) {
   const eventSource = new EventSource(`${BASE}/report`);
+  let terminated = false;
 
   eventSource.onmessage = (e) => {
     const data = JSON.parse(e.data);
     if (data.type === "cold_start") {
+      terminated = true;
       onColdStart?.();
       eventSource.close();
+    } else if (data.type === "completed_task") {
+      onCompletedTask?.(data.description);
     } else if (data.type === "schedule_task") {
       onScheduleTask?.(data.schedule_id, data.description);
     } else if (data.type === "chunk") {
       onChunk(data.text);
     } else if (data.type === "done") {
+      terminated = true;
       onDone();
       eventSource.close();
     } else if (data.type === "error") {
+      terminated = true;
       onError(data.error_type, data.message);
       eventSource.close();
     }
   };
 
   eventSource.onerror = () => {
+    if (terminated) return;
     onError("network", "無法連線，請確認網路狀態");
     eventSource.close();
   };

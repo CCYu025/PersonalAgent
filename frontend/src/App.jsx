@@ -29,7 +29,9 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [undoItems, setUndoItems] = useState(null);
   const [reportSummary, setReportSummary] = useState("");
+  const [completedTasks, setCompletedTasks] = useState([]);
   const undoTimerRef = useRef(null);
+  const reportCleanupRef = useRef(null);
 
   // 頂層 commit timer：不依賴任何 view，view 切換也不中斷
   useEffect(() => {
@@ -61,6 +63,11 @@ export default function App() {
   }
 
   function handleReport() {
+    // Close any existing report stream before opening a new one
+    if (reportCleanupRef.current) {
+      reportCleanupRef.current();
+      reportCleanupRef.current = null;
+    }
     flushPendingCommits();
     setView(VIEWS.REPORT);
     setLoading(true);
@@ -71,33 +78,27 @@ export default function App() {
     const timestamp = new Date().toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit" });
     const dateStr = new Date().toLocaleDateString("zh-TW", { month: "numeric", day: "numeric", weekday: "short" });
     setReportSummary("");
+    setCompletedTasks([]);
     let buffer = "";
 
     // Use a ref so callbacks always see the latest tasks without stale closure
     const scheduledTasksRef = { current: [] };
 
-    streamReport(
+    reportCleanupRef.current = streamReport(
       (chunk) => {
+        if (buffer.includes("\n")) return;
         buffer += chunk;
-        const lines = buffer.split("\n");
-        // Filter out Claude lines that duplicate any schedule_task already in the list
-        const scheduledDescs = new Set(scheduledTasksRef.current.map((t) => t.description));
-        const claudeTasks = lines
-          .filter((l) => /^[-•]\s/.test(l.trim()))
-          .map((l) => l.replace(/^[-•]\s*/, "").trim())
-          .filter((l) => l.length > 0 && !scheduledDescs.has(l))
-          .map((desc, i) => ({ id: Date.now() + i, description: desc, scheduleId: null }));
-        setTasks([...scheduledTasksRef.current, ...claudeTasks]);
-        const nonBulletLines = lines.filter(
-          (l) => l.trim().length > 0 && !/^[-•]\s/.test(l.trim())
-        );
-        if (nonBulletLines.length > 0) setReportSummary(nonBulletLines[0]);
+        const nl = buffer.indexOf("\n");
+        const firstLine = (nl === -1 ? buffer : buffer.slice(0, nl)).trim();
+        if (firstLine) setReportSummary(firstLine);
       },
       () => {
+        reportCleanupRef.current = null;
         setLoading(false);
         addSection({ type: "report_header", timestamp, dateStr });
       },
       (errorType) => {
+        reportCleanupRef.current = null;
         setLoading(false);
         const msg =
           errorType === "timeout" ? "生成超時，請稍後重試。" :
@@ -107,6 +108,7 @@ export default function App() {
         setView(VIEWS.NONE);
       },
       () => {
+        reportCleanupRef.current = null;
         setLoading(false);
         addSection({ type: "cold_start" });
         setView(VIEWS.SETTINGS);
@@ -116,6 +118,9 @@ export default function App() {
         const task = { id: Date.now() + scheduleId, description, scheduleId };
         scheduledTasksRef.current = [...scheduledTasksRef.current, task];
         setTasks([...scheduledTasksRef.current]);
+      },
+      (description) => {
+        setCompletedTasks((prev) => [...prev, description]);
       }
     );
   }
@@ -263,8 +268,15 @@ export default function App() {
       <InfoBox>
         {renderSections()}
 
-        {(loading || (!loading && view === VIEWS.REPORT && (tasks.length > 0 || reportSummary))) && (
+        {(loading || (!loading && view === VIEWS.REPORT && (tasks.length > 0 || reportSummary || completedTasks.length > 0))) && (
           <div className="section">
+            {completedTasks.length > 0 && (
+              <div className="completed-section">
+                {completedTasks.map((desc, i) => (
+                  <p key={desc} className="completed-report-item">✓ {desc}</p>
+                ))}
+              </div>
+            )}
             {reportSummary && <p className="ai-feedback">{reportSummary}</p>}
             {loading && tasks.length === 0 && <p className="loading-hint">生成中...</p>}
             {tasks.map((t) => (

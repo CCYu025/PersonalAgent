@@ -15,6 +15,10 @@ from services.memory_service import write_layer2
 router = APIRouter(tags=["report"])
 
 
+def _sse(payload: dict) -> str:
+    return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+
 def _get_setting(conn, key: str) -> str:
     row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
     return row["value"] if row else ""
@@ -65,12 +69,7 @@ def trigger_report():
     with get_db() as conn:
         if _is_cold_start(conn):
             def cold_start_stream():
-                msg = (
-                    "data: "
-                    + json.dumps({"type": "cold_start"}, ensure_ascii=False)
-                    + "\n\n"
-                )
-                yield msg
+                yield _sse({"type": "cold_start"})
             return StreamingResponse(cold_start_stream(), media_type="text/event-stream")
 
         profile = _get_setting(conn, "profile")
@@ -89,23 +88,16 @@ def trigger_report():
 
     def event_stream():
         try:
-            # Emit each schedule item verbatim with its DB id (no Claude rephrasing)
+            for desc in completed_today:
+                yield _sse({"type": "completed_task", "description": desc})
             for sched in pending_schedules:
-                payload = json.dumps(
-                    {"type": "schedule_task", "schedule_id": sched["id"], "description": sched["description"]},
-                    ensure_ascii=False,
-                )
-                yield f"data: {payload}\n\n"
-
-            # Stream Claude for additional items beyond the schedule
-            for chunk in stream_report(system, today_str):
-                payload = json.dumps({"type": "chunk", "text": chunk}, ensure_ascii=False)
-                yield f"data: {payload}\n\n"
-            yield f"data: {json.dumps({'type': 'done'})}\n\n"
+                yield _sse({"type": "schedule_task", "schedule_id": sched["id"], "description": sched["description"]})
+            for chunk in stream_report(system, today_str, completed_today):
+                yield _sse({"type": "chunk", "text": chunk})
+            yield _sse({"type": "done"})
         except Exception as e:
             error_type = "timeout" if "timeout" in str(e).lower() else "error"
-            payload = json.dumps({"type": "error", "error_type": error_type, "message": str(e)})
-            yield f"data: {payload}\n\n"
+            yield _sse({"type": "error", "error_type": error_type, "message": str(e)})
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
 
