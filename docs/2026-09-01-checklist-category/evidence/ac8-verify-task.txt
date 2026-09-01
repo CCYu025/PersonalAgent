@@ -1,0 +1,2 @@
+task row: (999001, '__verify_test_schedule_ac8__', 'pending_undo', '工作', 1, 'report')
+schedule 45 still exists (should be None): None

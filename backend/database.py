@@ -26,9 +26,19 @@ def get_db():
         conn.close()
 
 
+CATEGORIES = ('工作', '生活', '學習', '健康', '其他')
+CATEGORY_CHECK_VALUES = CATEGORIES + ('未分類',)
+
+
 def init_db():
     with get_db() as conn:
-        conn.executescript("""
+        conn.executescript(f"""
+            CREATE TABLE IF NOT EXISTS projects (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                name        TEXT    NOT NULL UNIQUE,
+                created_at  TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
+            );
+
             CREATE TABLE IF NOT EXISTS tasks (
                 id          INTEGER PRIMARY KEY AUTOINCREMENT,
                 description TEXT    NOT NULL,
@@ -37,6 +47,9 @@ def init_db():
                                     CHECK(status IN ('pending','pending_undo','done')),
                 source      TEXT    NOT NULL DEFAULT 'report'
                                     CHECK(source IN ('report','schedule')),
+                category    TEXT    NOT NULL DEFAULT '未分類'
+                                    CHECK(category IN {CATEGORY_CHECK_VALUES}),
+                project_id  INTEGER REFERENCES projects(id) ON DELETE SET NULL,
                 created_at  TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
             );
 
@@ -45,7 +58,10 @@ def init_db():
                 date        TEXT    NOT NULL,
                 description TEXT    NOT NULL,
                 status      TEXT    NOT NULL DEFAULT 'active'
-                                    CHECK(status IN ('active','pending_undo')),
+                                    CHECK(status IN ('active','pending_undo','pending_complete')),
+                category    TEXT    NOT NULL DEFAULT '未分類'
+                                    CHECK(category IN {CATEGORY_CHECK_VALUES}),
+                project_id  INTEGER REFERENCES projects(id) ON DELETE SET NULL,
                 created_at  TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
             );
 
@@ -67,6 +83,46 @@ def init_db():
             INSERT OR IGNORE INTO settings (key, value) VALUES ('profile', '');
             INSERT OR IGNORE INTO settings (key, value) VALUES ('last_summarized_at', '');
         """)
+        migrate_schema(conn)
+
+
+def _table_columns(conn, table_name):
+    return {row["name"] for row in conn.execute(f"PRAGMA table_info({table_name})").fetchall()}
+
+
+def migrate_schema(conn):
+    """為既有 (2026-09-01 之前建立的) agent.db 補上 category/project_id 欄位與
+    schedules.status 的 pending_complete 狀態。全新 DB 在 init_db() 的
+    CREATE TABLE 階段已經是最終 schema，這裡的欄位檢查會直接跳過。"""
+    if "category" not in _table_columns(conn, "tasks"):
+        conn.execute(
+            f"ALTER TABLE tasks ADD COLUMN category TEXT NOT NULL DEFAULT '未分類' "
+            f"CHECK(category IN {CATEGORY_CHECK_VALUES})"
+        )
+        conn.execute("ALTER TABLE tasks ADD COLUMN project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL")
+
+    if "category" not in _table_columns(conn, "schedules"):
+        # schedules.status 的 CHECK 約束也要擴充為含 pending_complete，
+        # SQLite 的 ALTER TABLE 無法修改既有欄位的 CHECK，需整表重建。
+        conn.execute("ALTER TABLE schedules RENAME TO schedules_old")
+        conn.execute(f"""
+            CREATE TABLE schedules (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                date        TEXT    NOT NULL,
+                description TEXT    NOT NULL,
+                status      TEXT    NOT NULL DEFAULT 'active'
+                                    CHECK(status IN ('active','pending_undo','pending_complete')),
+                category    TEXT    NOT NULL DEFAULT '未分類'
+                                    CHECK(category IN {CATEGORY_CHECK_VALUES}),
+                project_id  INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+                created_at  TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
+            )
+        """)
+        conn.execute("""
+            INSERT INTO schedules (id, date, description, status, created_at)
+            SELECT id, date, description, status, created_at FROM schedules_old
+        """)
+        conn.execute("DROP TABLE schedules_old")
 
 
 def cleanup_stale_pending_undo():
@@ -75,7 +131,7 @@ def cleanup_stale_pending_undo():
     today = date.today().isoformat()
     with get_db() as conn:
         conn.execute("DELETE FROM tasks WHERE status = 'pending_undo'")
-        conn.execute("UPDATE schedules SET status = 'active' WHERE status = 'pending_undo'")
+        conn.execute("UPDATE schedules SET status = 'active' WHERE status IN ('pending_undo', 'pending_complete')")
 
         # Orphaned schedule cleanup: today's active schedules whose descriptions already appear
         # in confirmed (done) tasks — these were confirmed without a schedule_id link (old bug).

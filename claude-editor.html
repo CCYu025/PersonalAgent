@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CLAUDE.md 編輯器</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: "Segoe UI", "Microsoft JhengHei", sans-serif;
+  background: #0f1117;
+  color: #e6edf3;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── Toolbar ── */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
+  background: #161b22;
+  border-bottom: 1px solid #30363d;
+  flex-shrink: 0;
+}
+.toolbar-title { font-weight: 700; font-size: 0.92rem; color: #58a6ff; margin-right: auto; }
+.btn {
+  padding: 5px 13px;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+  background: #21262d;
+  color: #e6edf3;
+  font-size: 0.8rem;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.12s;
+}
+.btn:hover { background: #30363d; }
+.btn-save { background: #238636; border-color: #2ea043; color: #fff; font-weight: 600; }
+.btn-save:hover { background: #2ea043; }
+.status { font-size: 0.78rem; color: #3fb950; opacity: 0; transition: opacity 0.3s; }
+.status.show { opacity: 1; }
+
+/* ── Layout ── */
+.main { display: flex; flex: 1; overflow: hidden; }
+
+/* ── Left: Form editor ── */
+.form-panel {
+  width: 420px;
+  flex-shrink: 0;
+  overflow-y: auto;
+  padding: 16px;
+  background: #0f1117;
+  border-right: 1px solid #30363d;
+}
+
+.card {
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+}
+
+.card-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #58a6ff;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+label {
+  display: block;
+  font-size: 0.75rem;
+  color: #8b949e;
+  margin-bottom: 3px;
+  font-weight: 600;
+}
+
+input[type="text"], textarea {
+  width: 100%;
+  padding: 6px 9px;
+  background: #0d1117;
+  border: 1px solid #30363d;
+  border-radius: 5px;
+  color: #e6edf3;
+  font-size: 0.84rem;
+  font-family: inherit;
+  margin-bottom: 8px;
+  transition: border-color 0.12s;
+}
+input[type="text"]:focus, textarea:focus {
+  outline: none;
+  border-color: #58a6ff;
+  background: #0d1117;
+}
+textarea { resize: vertical; min-height: 70px; line-height: 1.5; }
+
+/* Table editor */
+.tbl-editor { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+.tbl-editor th {
+  font-size: 0.72rem;
+  color: #8b949e;
+  font-weight: 600;
+  padding: 4px 6px;
+  text-align: left;
+  background: #0d1117;
+  border: 1px solid #30363d;
+}
+.tbl-editor td {
+  border: 1px solid #21262d;
+  padding: 2px 4px;
+  vertical-align: middle;
+}
+.tbl-editor td input[type="text"] {
+  margin-bottom: 0;
+  border: none;
+  background: transparent;
+  padding: 4px 5px;
+  font-size: 0.82rem;
+}
+.tbl-editor td input[type="text"]:focus { background: #0d1117; border-radius: 3px; }
+.tbl-editor .del-btn {
+  background: none;
+  border: none;
+  color: #f85149;
+  cursor: pointer;
+  font-size: 0.9rem;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.tbl-editor .del-btn:hover { background: #f851491a; }
+
+.add-row-btn {
+  font-size: 0.76rem;
+  color: #58a6ff;
+  background: none;
+  border: 1px dashed #30363d;
+  border-radius: 5px;
+  padding: 4px 10px;
+  cursor: pointer;
+  width: 100%;
+  text-align: center;
+  transition: all 0.12s;
+}
+.add-row-btn:hover { border-color: #58a6ff; background: #1f6feb11; }
+
+/* Invariant list */
+.inv-item {
+  background: #0d1117;
+  border: 1px solid #21262d;
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+}
+.inv-key {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  margin-bottom: 4px;
+}
+.inv-key input[type="text"] { margin-bottom: 0; flex: 1; font-weight: 600; color: #ffa657; }
+.inv-item textarea { margin-bottom: 0; min-height: 55px; font-size: 0.81rem; }
+.inv-add {
+  font-size: 0.76rem;
+  color: #58a6ff;
+  background: none;
+  border: 1px dashed #30363d;
+  border-radius: 5px;
+  padding: 5px;
+  cursor: pointer;
+  width: 100%;
+  text-align: center;
+  margin-top: 4px;
+  transition: all 0.12s;
+}
+.inv-add:hover { border-color: #58a6ff; }
+
+/* Steps list */
+.step-item { display: flex; gap: 6px; align-items: flex-start; margin-bottom: 6px; }
+.step-num { color: #8b949e; font-size: 0.82rem; padding-top: 8px; flex-shrink: 0; width: 18px; text-align: right; }
+.step-item input[type="text"] { margin-bottom: 0; flex: 1; }
+.step-item textarea { margin-bottom: 0; flex: 1; }
+
+/* ── Right: Preview ── */
+.preview-panel {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px 32px;
+  background: #0f1117;
+}
+
+#preview h1 { font-size: 1.45rem; border-bottom: 1px solid #30363d; padding-bottom: 8px; margin-bottom: 18px; color: #e6edf3; }
+#preview h2 { font-size: 1.05rem; color: #58a6ff; margin: 26px 0 10px; padding-bottom: 4px; border-bottom: 1px solid #21262d; }
+#preview p { font-size: 0.88rem; color: #c9d1d9; margin-bottom: 10px; line-height: 1.7; }
+#preview ul { padding-left: 20px; margin-bottom: 10px; }
+#preview ol { padding-left: 20px; margin-bottom: 10px; }
+#preview li { font-size: 0.86rem; color: #c9d1d9; margin-bottom: 4px; line-height: 1.6; }
+#preview strong { color: #ffa657; }
+#preview code { background: #161b22; border: 1px solid #30363d; border-radius: 4px; padding: 1px 6px; font-family: Consolas, monospace; font-size: 0.8rem; color: #ff7b72; }
+#preview pre { background: #161b22; border: 1px solid #30363d; border-radius: 7px; padding: 12px 16px; margin-bottom: 14px; overflow-x: auto; }
+#preview pre code { background: none; border: none; padding: 0; color: #e6edf3; font-size: 0.82rem; }
+#preview table { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 0.85rem; }
+#preview th { background: #161b22; padding: 7px 11px; text-align: left; color: #58a6ff; border: 1px solid #30363d; font-weight: 600; }
+#preview td { padding: 6px 11px; border: 1px solid #30363d; color: #c9d1d9; }
+#preview hr { border: none; border-top: 1px solid #30363d; margin: 18px 0; }
+
+::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #30363d; border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <span class="toolbar-title">CLAUDE.md 編輯器</span>
+  <button class="btn" onclick="previewOnly()">僅預覽</button>
+  <button class="btn btn-save" onclick="saveFile()">💾 存回 CLAUDE.md</button>
+  <span class="status" id="status">已儲存！</span>
+</div>
+
+<div class="main">
+
+  <!-- ── Form panel ── -->
+  <div class="form-panel">
+
+    <!-- 專案概述 -->
+    <div class="card">
+      <div class="card-title">專案概述</div>
+      <label>專案名稱</label>
+      <input type="text" id="proj-name" value="PersonalAgent" />
+      <label>描述</label>
+      <textarea id="proj-desc">個人工作助理 App，核心功能：匯報（Report）+ 排程（Schedule），串接 Claude API 實現記憶與智慧建議。無聊天功能，只做「今日工作確認」與「排程管理」兩個核心工作流。</textarea>
+    </div>
+
+    <!-- 架構 -->
+    <div class="card">
+      <div class="card-title">架構</div>
+      <table class="tbl-editor" id="arch-tbl">
+        <thead><tr><th>層</th><th>技術</th><th>Port</th><th></th></tr></thead>
+        <tbody>
+          <tr><td><input type="text" value="前端"/></td><td><input type="text" value="React + Vite"/></td><td><input type="text" value="5173"/></td><td><button class="del-btn" onclick="delRow(this)">✕</button></td></tr>
+          <tr><td><input type="text" value="後端"/></td><td><input type="text" value="FastAPI"/></td><td><input type="text" value="8001"/></td><td><button class="del-btn" onclick="delRow(this)">✕</button></td></tr>
+          <tr><td><input type="text" value="資料庫"/></td><td><input type="text" value="SQLite (backend/agent.db)"/></td><td><input type="text" value="—"/></td><td><button class="del-btn" onclick="delRow(this)">✕</button></td></tr>
+          <tr><td><input type="text" value="AI"/></td><td><input type="text" value="claude-sonnet-4-6"/></td><td><input type="text" value="—"/></td><td><button class="del-btn" onclick="delRow(this)">✕</button></td></tr>
+        </tbody>
+      </table>
+      <button class="add-row-btn" onclick="addRow('arch-tbl',3)">+ 新增列</button>
+    </div>
+
+    <!-- 關鍵檔案 -->
+    <div class="card">
+      <div class="card-title">關鍵檔案</div>
+      <table class="tbl-editor" id="files-tbl">
+        <thead><tr><th>檔案</th><th>職責</th><th></th></tr></thead>
+        <tbody>
+          <tr><td><input type="text" value="backend/routers/report.py"/></td><td><input type="text" value="匯報流程：SSE emit、confirm、排程刪除"/></td><td><button class="del-btn" onclick="delRow(this)">✕</button></td></tr>
+          <tr><td><input type="text" value="backend/services/claude_service.py"/></td><td><input type="text" value="system prompt 組合、streaming、feedback"/></td><td><button class="del-btn" onclick="delRow(this)">✕</button></td></tr>
+          <tr><td><input type="text" value="backend/services/memory_service.py"/></td><td><input type="text" value="Layer 2 寫入、Layer 3 彙整"/></td><td><button class="del-btn" onclick="delRow(this)">✕</button></td></tr>
+          <tr><td><input type="text" value="backend/database.py"/></td><td><input type="text" value="SQLite 連線、init_db、cleanup_stale_pending_undo"/></td><td><button class="del-btn" onclick="delRow(this)">✕</button></td></tr>
+          <tr><td><input type="text" value="frontend/src/App.jsx"/></td><td><input type="text" value="主畫面邏輯、undo timer（頂層 useEffect）"/></td><td><button class="del-btn" onclick="delRow(this)">✕</button></td></tr>
+          <tr><td><input type="text" value="frontend/src/api.js"/></td><td><input type="text" value="所有後端 API 呼叫封裝"/></td><td><button class="del-btn" onclick="delRow(this)">✕</button></td></tr>
+          <tr><td><input type="text" value=".claude/agents/pa-reviewer.md"/></td><td><input type="text" value="程式碼審查子代理人定義"/></td><td><button class="del-btn" onclick="delRow(this)">✕</button></td></tr>
+        </tbody>
+      </table>
+      <button class="add-row-btn" onclick="addRow('files-tbl',2)">+ 新增列</button>
+    </div>
+
+    <!-- 核心不變量 -->
+    <div class="card">
+      <div class="card-title">核心不變量</div>
+      <div id="inv-list">
+        <div class="inv-item"><div class="inv-key"><input type="text" value="Task 狀態機"/><button class="del-btn" onclick="delInv(this)">✕</button></div><textarea>`pending` → `pending_undo` → `done`，不可跳過或逆回</textarea></div>
+        <div class="inv-item"><div class="inv-key"><input type="text" value="Undo DB 機制"/><button class="del-btn" onclick="delInv(this)">✕</button></div><textarea>確認後**立即**寫入 `pending_undo`（非前端計時控制）；5 秒後前端呼叫 `PATCH /api/tasks/{id}/commit` 轉 `done`</textarea></div>
+        <div class="inv-item"><div class="inv-key"><input type="text" value="排程確認刪除"/><button class="del-btn" onclick="delInv(this)">✕</button></div><textarea>`/report/confirm` 接收 `schedule_ids`，透過 DB `id` 直接刪除排程（不依賴字串比對）</textarea></div>
+        <div class="inv-item"><div class="inv-key"><input type="text" value="SSE 端點"/><button class="del-btn" onclick="delInv(this)">✕</button></div><textarea>`GET /api/report` 必須回傳 `StreamingResponse`；排程 task 先以 `schedule_task` 事件 emit，Claude 只補充非排程項目</textarea></div>
+        <div class="inv-item"><div class="inv-key"><input type="text" value="Claude 輸出格式"/><button class="del-btn" onclick="delInv(this)">✕</button></div><textarea>`stream_report` prompt 要求 Claude 第一行輸出純文字情境摘要（不加「- 」），之後才是 bullet 任務；前端 `onChunk` 以非 bullet 行更新 `reportSummary` state 顯示於任務清單上方</textarea></div>
+        <div class="inv-item"><div class="inv-key"><input type="text" value="排程 badge"/><button class="del-btn" onclick="delInv(this)">✕</button></div><textarea>`TaskItem` 對 `scheduleId != null` 的任務顯示「排程」標籤；所有任務預設未勾選，不論來源</textarea></div>
+        <div class="inv-item"><div class="inv-key"><input type="text" value="System prompt 順序"/><button class="del-btn" onclick="delInv(this)">✕</button></div><textarea>個人設定 > Layer 3 長期記憶 > Layer 2 近 3 天 > 今日排程（已列出，勿重複生成）</textarea></div>
+        <div class="inv-item"><div class="inv-key"><input type="text" value="System prompt 排除清單"/><button class="del-btn" onclick="delInv(this)">✕</button></div><textarea>`build_system_prompt` 必須將 `completed_today` 作為獨立「絕對排除清單」傳入，防止 Claude 重新列出當日已確認的工作</textarea></div>
+        <div class="inv-item"><div class="inv-key"><input type="text" value="冷啟動"/><button class="del-btn" onclick="delInv(this)">✕</button></div><textarea>settings 空 AND memories 空 → 不呼叫 Claude，回傳 `cold_start` 事件引導填設定</textarea></div>
+        <div class="inv-item"><div class="inv-key"><input type="text" value="孤兒排程清理"/><button class="del-btn" onclick="delInv(this)">✕</button></div><textarea>`cleanup_stale_pending_undo`（啟動時執行）會刪除今日已 done 且描述相同的 active 排程，彌補舊版 scheduleId 未傳導致排程無法刪除的問題；已知邊界條件：同日同描述的多筆排程會被全數刪除</textarea></div>
+        <div class="inv-item"><div class="inv-key"><input type="text" value="敏感檔案"/><button class="del-btn" onclick="delInv(this)">✕</button></div><textarea>`backend/.env` 含 API Key，**絕對不能 commit**；`backend/agent.db` 是本地資料，也不 commit</textarea></div>
+      </div>
+      <button class="inv-add" onclick="addInv()">+ 新增不變量</button>
+    </div>
+
+    <!-- 測試步驟 -->
+    <div class="card">
+      <div class="card-title">測試方法</div>
+      <div id="steps-list">
+        <div class="step-item"><span class="step-num">1.</span><input type="text" value="執行 `start.bat`，等待瀏覽器開啟 `http://localhost:5173`"/></div>
+        <div class="step-item"><span class="step-num">2.</span><textarea>點擊「匯報」→ header 顯示日期（如「5月14日（三）下午02:27」）→ Claude 情境摘要顯示於任務上方 → 排程項目以原文出現並附「排程」badge → 所有任務預設未勾選 → 勾選確認 → 5 秒後再次匯報 → 已確認項目不再出現 → 排程頁面確認該排程消失</textarea></div>
+        <div class="step-item"><span class="step-num">3.</span><input type="text" value="排程流程：新增排程 → 5 秒 Undo 視窗 → 排程出現在列表"/></div>
+        <div class="step-item"><span class="step-num">4.</span><input type="text" value="瀏覽器 console 無 React render 錯誤"/></div>
+      </div>
+      <button class="add-row-btn" onclick="addStep()">+ 新增步驟</button>
+    </div>
+
+    <!-- 敏感檔案 -->
+    <div class="card">
+      <div class="card-title">敏感檔案清單</div>
+      <table class="tbl-editor" id="secret-tbl">
+        <thead><tr><th>檔案</th><th>原因</th><th></th></tr></thead>
+        <tbody>
+          <tr><td><input type="text" value="backend/.env"/></td><td><input type="text" value="ANTHROPIC_API_KEY"/></td><td><button class="del-btn" onclick="delRow(this)">✕</button></td></tr>
+          <tr><td><input type="text" value="backend/agent.db"/></td><td><input type="text" value="本地用戶資料（tasks / schedules / memories）"/></td><td><button class="del-btn" onclick="delRow(this)">✕</button></td></tr>
+        </tbody>
+      </table>
+      <button class="add-row-btn" onclick="addRow('secret-tbl',2)">+ 新增列</button>
+    </div>
+
+  </div><!-- /form-panel -->
+
+  <!-- ── Preview panel ── -->
+  <div class="preview-panel">
+    <div id="preview"></div>
+  </div>
+
+</div><!-- /main -->
+
+<script>
+// ── Generate Markdown from form ──
+function buildMd() {
+  const name = v('proj-name');
+  const desc = v('proj-desc');
+
+  // arch table
+  const archRows = tblRows('arch-tbl');
+  const filesRows = tblRows('files-tbl');
+  const secretRows = tblRows('secret-tbl');
+
+  // invariants
+  const invItems = [...document.querySelectorAll('#inv-list .inv-item')].map(el => ({
+    key: el.querySelector('input[type="text"]').value.trim(),
+    val: el.querySelector('textarea').value.trim()
+  }));
+
+  // steps
+  const stepEls = [...document.querySelectorAll('#steps-list .step-item')];
+  const steps = stepEls.map(el => {
+    const inp = el.querySelector('input[type="text"]') || el.querySelector('textarea');
+    return inp ? inp.value.trim() : '';
+  }).filter(Boolean);
+
+  let md = '';
+  md += `# ${name}\n\n`;
+  md += `## 專案概述\n\n${desc}\n\n`;
+
+  md += `## 快速啟動\n\n`;
+  md += "```bash\n# 啟動全服務（後端 + 前端 + 自動開啟瀏覽器）\nstart.bat            # Windows 雙擊\npython start.py      # 命令列\n\n# 個別啟動\ncd backend && python -m uvicorn main:app --port 8001\ncd frontend && npm run dev\n```\n\n";
+
+  md += `## 架構\n\n| 層 | 技術 | Port |\n|---|---|---|\n`;
+  archRows.forEach(r => { md += `| ${r[0]} | ${r[1]} | ${r[2]} |\n`; });
+  md += '\n';
+
+  md += `## 關鍵檔案\n\n| 檔案 | 職責 |\n|---|---|\n`;
+  filesRows.forEach(r => { md += `| \`${r[0]}\` | ${r[1]} |\n`; });
+  md += '\n';
+
+  md += `## 核心不變量\n\n這些規則反映已測試的架構決策，修改前須審慎評估：\n\n`;
+  invItems.forEach(inv => { md += `- **${inv.key}**：${inv.val}\n`; });
+  md += '\n';
+
+  md += `## 必要工作流程\n\n**每次修改程式碼後**，在回報完成前必須執行 pa-reviewer 子代理人：\n\n\`\`\`\n/pa-reviewer\n\`\`\`\n\n不得跳過此步驟。pa-reviewer 通過才算完成。\n\n`;
+
+  md += `## 測試方法\n\n`;
+  steps.forEach((s, i) => { md += `${i + 1}. ${s}\n`; });
+  md += '\n';
+
+  md += `## 敏感檔案清單\n\n| 檔案 | 原因 |\n|---|---|\n`;
+  secretRows.forEach(r => { md += `| \`${r[0]}\` | ${r[1]} |\n`; });
+
+  return md;
+}
+
+function v(id) { return document.getElementById(id).value.trim(); }
+
+function tblRows(id) {
+  return [...document.querySelectorAll(`#${id} tbody tr`)].map(r =>
+    [...r.querySelectorAll('input[type="text"]')].map(i => i.value.trim())
+  );
+}
+
+// ── Live preview ──
+function renderPreview() {
+  document.getElementById('preview').innerHTML = parseMd(buildMd());
+}
+
+// ── Minimal MD parser ──
+function parseMd(md) {
+  const lines = md.split('\n');
+  let html = '', i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (line.startsWith('```')) {
+      let code = ''; i++;
+      while (i < lines.length && !lines[i].startsWith('```')) { code += esc(lines[i]) + '\n'; i++; }
+      html += `<pre><code>${code.trimEnd()}</code></pre>`; i++; continue;
+    }
+    if (/^---+$/.test(line.trim())) { html += '<hr/>'; i++; continue; }
+    if (line.includes('|') && lines[i+1] && /^\|[-| :]+\|/.test(lines[i+1])) {
+      html += '<table>';
+      const hds = trow(line);
+      html += '<thead><tr>' + hds.map(h => `<th>${inl(h)}</th>`).join('') + '</tr></thead><tbody>';
+      i += 2;
+      while (i < lines.length && lines[i].includes('|')) {
+        html += '<tr>' + trow(lines[i]).map(c => `<td>${inl(c)}</td>`).join('') + '</tr>'; i++;
+      }
+      html += '</tbody></table>'; continue;
+    }
+    const hm = line.match(/^(#{1,6})\s+(.+)/);
+    if (hm) { html += `<h${hm[1].length}>${inl(hm[2])}</h${hm[1].length}>`; i++; continue; }
+    if (/^[-*] /.test(line)) {
+      html += '<ul>';
+      while (i < lines.length && /^[-*] /.test(lines[i])) { html += `<li>${inl(lines[i].replace(/^[-*] /,''))}</li>`; i++; }
+      html += '</ul>'; continue;
+    }
+    if (/^\d+\. /.test(line)) {
+      html += '<ol>';
+      while (i < lines.length && /^\d+\. /.test(lines[i])) { html += `<li>${inl(lines[i].replace(/^\d+\. /,''))}</li>`; i++; }
+      html += '</ol>'; continue;
+    }
+    if (line.trim() === '') { i++; continue; }
+    let para = '';
+    while (i < lines.length && lines[i].trim() !== '' && !/^[#`|]/.test(lines[i]) && !/^[-*] /.test(lines[i]) && !/^\d+\. /.test(lines[i])) { para += (para?' ':'')+lines[i]; i++; }
+    if (para) html += `<p>${inl(para)}</p>`;
+  }
+  return html;
+}
+function trow(line) { return line.replace(/^\||\|$/g,'').split('|').map(c=>c.trim()); }
+function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function inl(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')
+    .replace(/\*(.+?)\*/g,'<em>$1</em>')
+    .replace(/`([^`]+)`/g,'<code>$1</code>');
+}
+
+// ── Table row add/del ──
+function delRow(btn) { btn.closest('tr').remove(); renderPreview(); }
+
+function addRow(id, cols) {
+  const tbody = document.querySelector(`#${id} tbody`);
+  const tr = document.createElement('tr');
+  for (let c = 0; c < cols; c++) {
+    const td = document.createElement('td');
+    const inp = document.createElement('input'); inp.type = 'text';
+    inp.addEventListener('input', renderPreview);
+    td.appendChild(inp); tr.appendChild(td);
+  }
+  const tdDel = document.createElement('td');
+  const delBtn = document.createElement('button');
+  delBtn.className = 'del-btn'; delBtn.textContent = '✕';
+  delBtn.onclick = function(){ delRow(this); };
+  tdDel.appendChild(delBtn); tr.appendChild(tdDel);
+  tbody.appendChild(tr);
+  renderPreview();
+}
+
+// ── Invariant add/del ──
+function delInv(btn) { btn.closest('.inv-item').remove(); renderPreview(); }
+
+function addInv() {
+  const list = document.getElementById('inv-list');
+  const div = document.createElement('div'); div.className = 'inv-item';
+  div.innerHTML = `
+    <div class="inv-key">
+      <input type="text" placeholder="名稱" />
+      <button class="del-btn" onclick="delInv(this)">✕</button>
+    </div>
+    <textarea placeholder="說明內容"></textarea>
+  `;
+  div.querySelectorAll('input,textarea').forEach(el => el.addEventListener('input', renderPreview));
+  list.appendChild(div);
+}
+
+// ── Steps add ──
+function addStep() {
+  const list = document.getElementById('steps-list');
+  const num = list.children.length + 1;
+  const div = document.createElement('div'); div.className = 'step-item';
+  div.innerHTML = `<span class="step-num">${num}.</span><input type="text" placeholder="測試步驟" />`;
+  div.querySelector('input').addEventListener('input', renderPreview);
+  list.appendChild(div);
+}
+
+// ── Save to file (File System Access API) ──
+async function saveFile() {
+  const md = buildMd();
+  try {
+    const handle = await window.showSaveFilePicker({
+      suggestedName: 'CLAUDE.md',
+      types: [{ description: 'Markdown', accept: { 'text/markdown': ['.md'] } }]
+    });
+    const writable = await handle.createWritable();
+    await writable.write(md);
+    await writable.close();
+    showStatus('已儲存！');
+  } catch (e) {
+    if (e.name !== 'AbortError') {
+      // Fallback: download
+      const blob = new Blob([md], { type: 'text/markdown' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = 'CLAUDE.md'; a.click();
+      showStatus('已下載！');
+    }
+  }
+}
+
+function showStatus(msg) {
+  const s = document.getElementById('status');
+  s.textContent = msg; s.classList.add('show');
+  setTimeout(() => s.classList.remove('show'), 2000);
+}
+
+function previewOnly() {
+  const fp = document.querySelector('.form-panel');
+  fp.style.display = fp.style.display === 'none' ? 'block' : 'none';
+}
+
+// ── Wire live update ──
+function wireAll() {
+  document.querySelectorAll('input[type="text"], textarea').forEach(el => {
+    el.addEventListener('input', renderPreview);
+  });
+}
+wireAll();
+renderPreview();
+</script>
+</body>
+</html>

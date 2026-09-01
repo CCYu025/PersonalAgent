@@ -1,0 +1,16 @@
+== create schedule for commit path ==
+{"id":46,"date":"2026-09-01","description":"__verify_test_schedule_ac3_commit__","status":"pending_undo","category":"生活","project_id":1,"same_day_count":2}
+== create schedule for undo path ==
+{"id":47,"date":"2026-09-01","description":"__verify_test_schedule_ac3_undo__","status":"pending_undo","category":"學習","project_id":null,"same_day_count":2}== commit both to active ==
+{"id":46,"status":"active"}
+{"id":47,"status":"active"}
+== schedule 46: complete (active->pending_complete) ==
+{"id":46,"status":"pending_complete"}
+== schedule 46: attempt complete again while pending_complete (expect 409) ==
+{"detail":"Schedule is not in active state"} [http_status:409]
+== schedule 46: complete-commit (5s elapsed -> write task, delete schedule) ==
+{"task_id":1779087302011,"schedule_id":46,"status":"done"}
+== schedule 47: complete (active->pending_complete) ==
+{"id":47,"status":"pending_complete"}
+== schedule 47: complete-undo (pending_complete->active) ==
+{"id":47,"status":"active"}

@@ -5,6 +5,7 @@ import ScheduleItem from "./components/ScheduleItem";
 import AddScheduleForm from "./components/AddScheduleForm";
 import ConfirmBar from "./components/ConfirmBar";
 import SettingsPanel from "./components/SettingsPanel";
+import ChecklistPage from "./components/ChecklistPage";
 import {
   streamReport,
   confirmReport,
@@ -14,10 +15,11 @@ import {
   createSchedule,
   commitSchedule,
   deleteSchedule,
+  updateSchedule,
 } from "./api";
 import "./App.css";
 
-const VIEWS = { NONE: "none", REPORT: "report", SCHEDULE: "schedule", SETTINGS: "settings" };
+const VIEWS = { NONE: "none", REPORT: "report", CHECKLIST: "checklist", SCHEDULE: "schedule", SETTINGS: "settings" };
 
 export default function App() {
   const [view, setView] = useState(VIEWS.NONE);
@@ -29,7 +31,9 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [undoItems, setUndoItems] = useState(null);
   const [reportSummary, setReportSummary] = useState("");
+  const [completedTasks, setCompletedTasks] = useState([]);
   const undoTimerRef = useRef(null);
+  const reportCleanupRef = useRef(null);
 
   // 頂層 commit timer：不依賴任何 view，view 切換也不中斷
   useEffect(() => {
@@ -61,6 +65,11 @@ export default function App() {
   }
 
   function handleReport() {
+    // Close any existing report stream before opening a new one
+    if (reportCleanupRef.current) {
+      reportCleanupRef.current();
+      reportCleanupRef.current = null;
+    }
     flushPendingCommits();
     setView(VIEWS.REPORT);
     setLoading(true);
@@ -71,33 +80,27 @@ export default function App() {
     const timestamp = new Date().toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit" });
     const dateStr = new Date().toLocaleDateString("zh-TW", { month: "numeric", day: "numeric", weekday: "short" });
     setReportSummary("");
+    setCompletedTasks([]);
     let buffer = "";
 
     // Use a ref so callbacks always see the latest tasks without stale closure
     const scheduledTasksRef = { current: [] };
 
-    streamReport(
+    reportCleanupRef.current = streamReport(
       (chunk) => {
+        if (buffer.includes("\n")) return;
         buffer += chunk;
-        const lines = buffer.split("\n");
-        // Filter out Claude lines that duplicate any schedule_task already in the list
-        const scheduledDescs = new Set(scheduledTasksRef.current.map((t) => t.description));
-        const claudeTasks = lines
-          .filter((l) => /^[-•]\s/.test(l.trim()))
-          .map((l) => l.replace(/^[-•]\s*/, "").trim())
-          .filter((l) => l.length > 0 && !scheduledDescs.has(l))
-          .map((desc, i) => ({ id: Date.now() + i, description: desc, scheduleId: null }));
-        setTasks([...scheduledTasksRef.current, ...claudeTasks]);
-        const nonBulletLines = lines.filter(
-          (l) => l.trim().length > 0 && !/^[-•]\s/.test(l.trim())
-        );
-        if (nonBulletLines.length > 0) setReportSummary(nonBulletLines[0]);
+        const nl = buffer.indexOf("\n");
+        const firstLine = (nl === -1 ? buffer : buffer.slice(0, nl)).trim();
+        if (firstLine) setReportSummary(firstLine);
       },
       () => {
+        reportCleanupRef.current = null;
         setLoading(false);
         addSection({ type: "report_header", timestamp, dateStr });
       },
       (errorType) => {
+        reportCleanupRef.current = null;
         setLoading(false);
         const msg =
           errorType === "timeout" ? "生成超時，請稍後重試。" :
@@ -107,6 +110,7 @@ export default function App() {
         setView(VIEWS.NONE);
       },
       () => {
+        reportCleanupRef.current = null;
         setLoading(false);
         addSection({ type: "cold_start" });
         setView(VIEWS.SETTINGS);
@@ -116,6 +120,9 @@ export default function App() {
         const task = { id: Date.now() + scheduleId, description, scheduleId };
         scheduledTasksRef.current = [...scheduledTasksRef.current, task];
         setTasks([...scheduledTasksRef.current]);
+      },
+      (description) => {
+        setCompletedTasks((prev) => [...prev, description]);
       }
     );
   }
@@ -124,9 +131,7 @@ export default function App() {
     const ids = [...checkedIds];
     const confirmedTasks = tasks.filter((t) => ids.includes(t.id));
     const descs = confirmedTasks.map((t) => t.description);
-    const scheduleIds = confirmedTasks
-      .map((t) => t.scheduleId)
-      .filter((sid) => sid != null);
+    const scheduleIds = confirmedTasks.map((t) => t.scheduleId ?? null);
     if (ids.length === 0) return;
     try {
       const result = await confirmReport(ids, descs, scheduleIds);
@@ -153,6 +158,11 @@ export default function App() {
     setUndoItems(null);
   }
 
+  function handleChecklist() {
+    flushPendingCommits();
+    setView(VIEWS.CHECKLIST);
+  }
+
   async function handleSchedule() {
     flushPendingCommits();
     setView(VIEWS.SCHEDULE);
@@ -167,10 +177,13 @@ export default function App() {
     }
   }
 
-  async function handleAddSchedule(date, description) {
+  async function handleAddSchedule(date, description, category, projectId) {
     try {
-      const result = await createSchedule(date, description);
-      setSchedules((prev) => [...prev, { id: result.id, date, description, status: "active" }]);
+      const result = await createSchedule(date, description, category, projectId);
+      setSchedules((prev) => [
+        ...prev,
+        { id: result.id, date, description, status: "active", category, project_id: projectId },
+      ]);
       setShowAddForm(false);
       addSection({ type: "schedule_add", date, description, sameDayCount: result.same_day_count });
       setUndoItems([{ commit: () => commitSchedule(result.id), undo: () => deleteSchedule(result.id) }]);
@@ -185,6 +198,17 @@ export default function App() {
       setSchedules((prev) => prev.filter((s) => s.id !== id));
     } catch {
       addSection({ type: "error", message: "刪除排程失敗。" });
+    }
+  }
+
+  async function handleEditSchedule(id, date, description) {
+    try {
+      await updateSchedule(id, date, description);
+      setSchedules((prev) =>
+        prev.map((s) => (s.id === id ? { ...s, date, description } : s))
+      );
+    } catch {
+      addSection({ type: "error", message: "修改排程失敗，請重試。" });
     }
   }
 
@@ -256,6 +280,7 @@ export default function App() {
     <div className="app">
       <div className="toolbar">
         <button className="tool-btn" onClick={handleReport} disabled={loading}>匯報</button>
+        <button className="tool-btn" onClick={handleChecklist} disabled={loading}>清單</button>
         <button className="tool-btn" onClick={handleSchedule} disabled={loading}>排程</button>
         <button className="tool-btn settings-btn" onClick={() => { flushPendingCommits(); setView(VIEWS.SETTINGS); setUndoItems(null); }} disabled={loading} title="設定">⚙</button>
       </div>
@@ -263,8 +288,15 @@ export default function App() {
       <InfoBox>
         {renderSections()}
 
-        {(loading || (!loading && view === VIEWS.REPORT && (tasks.length > 0 || reportSummary))) && (
+        {(loading || (!loading && view === VIEWS.REPORT && (tasks.length > 0 || reportSummary || completedTasks.length > 0))) && (
           <div className="section">
+            {completedTasks.length > 0 && (
+              <div className="completed-section">
+                {completedTasks.map((desc, i) => (
+                  <p key={desc} className="completed-report-item">✓ {desc}</p>
+                ))}
+              </div>
+            )}
             {reportSummary && <p className="ai-feedback">{reportSummary}</p>}
             {loading && tasks.length === 0 && <p className="loading-hint">生成中...</p>}
             {tasks.map((t) => (
@@ -282,16 +314,18 @@ export default function App() {
           </div>
         )}
 
+        {view === VIEWS.CHECKLIST && <ChecklistPage />}
+
         {view === VIEWS.SCHEDULE && (
           <div className="section">
             {schedules.length === 0 && !showAddForm && <p className="empty-hint">目前沒有排程。</p>}
             {schedules.map((s) => (
-              <ScheduleItem key={s.id} schedule={s} onDelete={handleDeleteSchedule} />
+              <ScheduleItem key={s.id} schedule={s} onDelete={handleDeleteSchedule} onEdit={handleEditSchedule} />
             ))}
             {showAddForm ? (
               <AddScheduleForm onAdd={handleAddSchedule} onCancel={() => setShowAddForm(false)} />
             ) : (
-              <button className="add-btn" onClick={() => setShowAddForm(true)}>+</button>
+              <button className="add-schedule-btn" onClick={() => setShowAddForm(true)}>＋ 新增排程</button>
             )}
             {undoItems && (
               <ConfirmBar disabled={false} onConfirm={() => {}} undoItems={undoItems} onUndo={handleUndoSchedule} />

@@ -1,0 +1,21 @@
+
+ RUN  v4.1.11 C:/Users/tomof/OneDrive/桌面/Yu/WorkSpace/check-list-ai/frontend
+
+ ✓ src/components/ChecklistItem.test.jsx > ChecklistItem 打勾完成 + 5 秒撤銷 (AC-3) > shows a 5s countdown after check, and commits + notifies parent after 5s 190ms
+ ✓ src/components/ChecklistItem.test.jsx > ChecklistItem 打勾完成 + 5 秒撤銷 (AC-3) > undo cancels the pending completion and restores the checkbox 30ms
+ ✓ src/components/ChecklistPage.test.jsx > ChecklistPage date grouping (AC-2) > groups schedules into 已過期/今天/未來 sections by date 74ms
+ ✓ src/components/ChecklistPage.test.jsx > ChecklistPage category filter (AC-4) > filters items by the selected basic category chip 249ms
+ ✓ src/components/AddScheduleForm.test.jsx > AddScheduleForm 基本類別必填 (AC-5) > blocks submit and shows a hint when category is not selected 375ms
+ ✓ src/components/AddScheduleForm.test.jsx > AddScheduleForm 基本類別必填 (AC-5) > category dropdown only offers the 5 fixed categories, not 未分類 28ms
+ ✓ src/components/AddScheduleForm.test.jsx > AddScheduleForm 基本類別必填 (AC-5) > submits with the selected category once chosen 216ms
+ ✓ src/components/AddScheduleForm.test.jsx > AddScheduleForm 專案類別可選 (AC-6, AC-7) > defaults to collapsed with project left unset 7ms
+ ✓ src/components/AddScheduleForm.test.jsx > AddScheduleForm 專案類別可選 (AC-6, AC-7) > submits with project_id null when the combobox is never opened 229ms
+ ✓ src/components/AddScheduleForm.test.jsx > AddScheduleForm 專案類別可選 (AC-6, AC-7) > can select an existing project after expanding 80ms
+ ✓ src/components/AddScheduleForm.test.jsx > AddScheduleForm 專案類別可選 (AC-6, AC-7) > can create a new project from typed text 133ms
+ ✓ src/App.test.jsx > App toolbar > renders 匯報、清單、排程 in this order, with 清單 in the middle 166ms
+
+ Test Files  4 passed (4)
+      Tests  12 passed (12)
+   Start at  10:12:39
+   Duration  5.90s (transform 670ms, setup 1.16s, import 5.83s, tests 1.80s, environment 5.78s)
+

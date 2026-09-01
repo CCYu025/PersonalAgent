@@ -56,16 +56,23 @@ def build_system_prompt(
     return "\n".join(parts)
 
 
-def stream_report(system: str, today: str) -> Generator:
+def stream_report(system: str, today: str, completed_today: list[str] = None) -> Generator:
     """同步 streaming，供 FastAPI StreamingResponse 使用"""
     client = get_client()
-    prompt = (
-        f"今天是 {today}。\n"
-        "請先輸出一句話的情境摘要（不超過 30 字），內容可包含：今日已完成工作數量、整體進度狀態、或值得注意的事項。\n"
-        "摘要後換行，再列出排程以外的其他待辦事項（若無則省略，不輸出任何 bullet）。\n"
-        "不要重複排程內容。\n"
-        "格式：\n第一行：情境摘要（純文字，不加「- 」）\n後續行：- 待辦事項（若有）"
-    )
+    if completed_today:
+        completed_text = "\n".join(f"- {t}" for t in completed_today)
+        prompt = (
+            f"今天是 {today}。\n"
+            f"今日已完成工作：\n{completed_text}\n\n"
+            "請輸出一句話的情境評估（不超過 40 字），具體評估這些已完成工作的成效，並給予針對性的後續建議或提醒。\n"
+            "只輸出這一句純文字，不加「- 」，不輸出任何列表或 bullet 項目。"
+        )
+    else:
+        prompt = (
+            f"今天是 {today}。\n"
+            "請輸出一句話的情境摘要（不超過 30 字），內容可包含：整體進度狀態或值得注意的事項。\n"
+            "只輸出這一句純文字，不加「- 」，不輸出任何列表或 bullet 項目。"
+        )
     with client.messages.stream(
         model="claude-sonnet-4-6",
         max_tokens=512,

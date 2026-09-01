@@ -15,6 +15,10 @@ from services.memory_service import write_layer2
 router = APIRouter(tags=["report"])
 
 
+def _sse(payload: dict) -> str:
+    return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+
 def _get_setting(conn, key: str) -> str:
     row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
     return row["value"] if row else ""
@@ -65,12 +69,7 @@ def trigger_report():
     with get_db() as conn:
         if _is_cold_start(conn):
             def cold_start_stream():
-                msg = (
-                    "data: "
-                    + json.dumps({"type": "cold_start"}, ensure_ascii=False)
-                    + "\n\n"
-                )
-                yield msg
+                yield _sse({"type": "cold_start"})
             return StreamingResponse(cold_start_stream(), media_type="text/event-stream")
 
         profile = _get_setting(conn, "profile")
@@ -89,23 +88,16 @@ def trigger_report():
 
     def event_stream():
         try:
-            # Emit each schedule item verbatim with its DB id (no Claude rephrasing)
+            for desc in completed_today:
+                yield _sse({"type": "completed_task", "description": desc})
             for sched in pending_schedules:
-                payload = json.dumps(
-                    {"type": "schedule_task", "schedule_id": sched["id"], "description": sched["description"]},
-                    ensure_ascii=False,
-                )
-                yield f"data: {payload}\n\n"
-
-            # Stream Claude for additional items beyond the schedule
-            for chunk in stream_report(system, today_str):
-                payload = json.dumps({"type": "chunk", "text": chunk}, ensure_ascii=False)
-                yield f"data: {payload}\n\n"
-            yield f"data: {json.dumps({'type': 'done'})}\n\n"
+                yield _sse({"type": "schedule_task", "schedule_id": sched["id"], "description": sched["description"]})
+            for chunk in stream_report(system, today_str, completed_today):
+                yield _sse({"type": "chunk", "text": chunk})
+            yield _sse({"type": "done"})
         except Exception as e:
             error_type = "timeout" if "timeout" in str(e).lower() else "error"
-            payload = json.dumps({"type": "error", "error_type": error_type, "message": str(e)})
-            yield f"data: {payload}\n\n"
+            yield _sse({"type": "error", "error_type": error_type, "message": str(e)})
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
 
@@ -113,33 +105,50 @@ def trigger_report():
 class ConfirmBody(BaseModel):
     task_ids: list[int]
     descriptions: list[str]
-    schedule_ids: list[int] = []
+    schedule_ids: list[int | None] = []
 
 
 @router.post("/report/confirm")
 def confirm_report(body: ConfirmBody):
     if not body.task_ids:
         raise HTTPException(status_code=422, detail="task_ids is required")
+    if len(body.schedule_ids) != len(body.task_ids):
+        raise HTTPException(status_code=422, detail="schedule_ids must be the same length as task_ids")
 
     today = date.today().isoformat()
     tomorrow = (date.today() + timedelta(days=1)).isoformat()
 
     with get_db() as conn:
-        for tid, desc in zip(body.task_ids, body.descriptions):
+        for tid, desc, sid in zip(body.task_ids, body.descriptions, body.schedule_ids):
+            # category/project_id 一律以後端反查 schedule 為準，不信任前端傳入的值；
+            # 找不到對應 schedule（sid 為 None 或該筆已不存在）時退回「未分類」/ 無專案。
+            category = "未分類"
+            project_id = None
+            if sid is not None:
+                srow = conn.execute(
+                    "SELECT category, project_id FROM schedules WHERE id = ?", (sid,)
+                ).fetchone()
+                if srow:
+                    category = srow["category"]
+                    project_id = srow["project_id"]
+
             existing = conn.execute("SELECT id FROM tasks WHERE id = ?", (tid,)).fetchone()
             if existing:
                 conn.execute(
-                    "UPDATE tasks SET status = 'pending_undo' WHERE id = ?", (tid,)
+                    "UPDATE tasks SET status = 'pending_undo', category = ?, project_id = ? WHERE id = ?",
+                    (category, project_id, tid),
                 )
             else:
                 conn.execute(
-                    "INSERT INTO tasks (id, description, date, status, source) VALUES (?, ?, ?, 'pending_undo', 'report')",
-                    (tid, desc, today),
+                    "INSERT INTO tasks (id, description, date, status, source, category, project_id) "
+                    "VALUES (?, ?, ?, 'pending_undo', 'report', ?, ?)",
+                    (tid, desc, today, category, project_id),
                 )
 
         # Delete confirmed schedules by their exact DB id (not string matching)
         for sid in body.schedule_ids:
-            conn.execute("DELETE FROM schedules WHERE id = ?", (sid,))
+            if sid is not None:
+                conn.execute("DELETE FROM schedules WHERE id = ?", (sid,))
 
         remaining = conn.execute(
             "SELECT description FROM tasks WHERE date = ? AND status = 'pending'",
