@@ -105,33 +105,50 @@ def trigger_report():
 class ConfirmBody(BaseModel):
     task_ids: list[int]
     descriptions: list[str]
-    schedule_ids: list[int] = []
+    schedule_ids: list[int | None] = []
 
 
 @router.post("/report/confirm")
 def confirm_report(body: ConfirmBody):
     if not body.task_ids:
         raise HTTPException(status_code=422, detail="task_ids is required")
+    if len(body.schedule_ids) != len(body.task_ids):
+        raise HTTPException(status_code=422, detail="schedule_ids must be the same length as task_ids")
 
     today = date.today().isoformat()
     tomorrow = (date.today() + timedelta(days=1)).isoformat()
 
     with get_db() as conn:
-        for tid, desc in zip(body.task_ids, body.descriptions):
+        for tid, desc, sid in zip(body.task_ids, body.descriptions, body.schedule_ids):
+            # category/project_id 一律以後端反查 schedule 為準，不信任前端傳入的值；
+            # 找不到對應 schedule（sid 為 None 或該筆已不存在）時退回「未分類」/ 無專案。
+            category = "未分類"
+            project_id = None
+            if sid is not None:
+                srow = conn.execute(
+                    "SELECT category, project_id FROM schedules WHERE id = ?", (sid,)
+                ).fetchone()
+                if srow:
+                    category = srow["category"]
+                    project_id = srow["project_id"]
+
             existing = conn.execute("SELECT id FROM tasks WHERE id = ?", (tid,)).fetchone()
             if existing:
                 conn.execute(
-                    "UPDATE tasks SET status = 'pending_undo' WHERE id = ?", (tid,)
+                    "UPDATE tasks SET status = 'pending_undo', category = ?, project_id = ? WHERE id = ?",
+                    (category, project_id, tid),
                 )
             else:
                 conn.execute(
-                    "INSERT INTO tasks (id, description, date, status, source) VALUES (?, ?, ?, 'pending_undo', 'report')",
-                    (tid, desc, today),
+                    "INSERT INTO tasks (id, description, date, status, source, category, project_id) "
+                    "VALUES (?, ?, ?, 'pending_undo', 'report', ?, ?)",
+                    (tid, desc, today, category, project_id),
                 )
 
         # Delete confirmed schedules by their exact DB id (not string matching)
         for sid in body.schedule_ids:
-            conn.execute("DELETE FROM schedules WHERE id = ?", (sid,))
+            if sid is not None:
+                conn.execute("DELETE FROM schedules WHERE id = ?", (sid,))
 
         remaining = conn.execute(
             "SELECT description FROM tasks WHERE date = ? AND status = 'pending'",

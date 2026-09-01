@@ -1,0 +1,79 @@
+[
+  {
+    "ac_id": "AC-1",
+    "given_when_then": "Given 使用者開啟應用程式 / When 使用者查看分頁導覽列 / Then 依序看到「匯報」「清單」「排程」三個分頁選項，「清單」位於中間",
+    "verification_method": "pytest",
+    "result": "PASS",
+    "evidence": "vitest run（frontend/src/App.test.jsx）: 'App toolbar > renders 匯報、清單、排程 in this order, with 清單 in the middle' PASS。測試以 getAllByRole('button') 取得 toolbar 按鈕文字並斷言索引順序 匯報<清單<排程。App.jsx 原始碼 toolbar 區塊（第 282-284 行）實際渲染順序亦為 匯報→清單→排程，與測試斷言一致。完整輸出見 evidence/vitest-run-verbose.txt（4 test files, 12 tests, 全數 passed）。"
+  },
+  {
+    "ac_id": "AC-2",
+    "given_when_then": "Given 資料庫中有多筆 status='active' 的 schedules，日期分別在過去、今天、未來 / When 使用者切換到清單分頁 / Then 該分頁顯示所有 active 排程，並分成「已過期」「今天」「未來」三個區段呈現，每筆排程各自出現在對應區段",
+    "verification_method": "pytest",
+    "result": "PASS",
+    "evidence": "vitest run（frontend/src/components/ChecklistPage.test.jsx）: 'ChecklistPage date grouping (AC-2) > groups schedules into 已過期/今天/未來 sections by date' PASS。測試以 mock getSchedules 回傳 2020-01-01（過去）/ todayStr()（今天）/ 2099-01-01（未來）三筆，斷言三個區段標題與對應項目描述皆出現在文件中。前端分組邏輯（frontend/src/utils/date.js groupSchedulesByDate）以本機日期字串比較（非 UTC），符合 plan.md T-4 對時區誤判的要求。完整輸出見 evidence/vitest-run-verbose.txt。"
+  },
+  {
+    "ac_id": "AC-3",
+    "given_when_then": "Given 使用者在清單分頁看到一筆 active 排程 / When 使用者點擊打勾標記完成 / Then 該項目狀態變為 pending_undo 並顯示 5 秒可撤銷提示；5 秒內未撤銷，該 schedule 被刪除，對應資料寫入 tasks 表且帶有原本的 category 與 project_id",
+    "verification_method": "pytest",
+    "result": "PASS",
+    "evidence": "前端 UI 行為（pytest / vitest）：frontend/src/components/ChecklistItem.test.jsx 兩則測試皆 PASS——(1) 'shows a 5s countdown after check, and commits + notifies parent after 5s'：點擊 checkbox 後立即呼叫 completeSchedule(1)、顯示「已完成（5s）」，以 vi.useFakeTimers 推進 5000ms 後呼叫 commitCompleteSchedule(1) 並觸發 onCompleted(1)；(2) 'undo cancels the pending completion and restores the checkbox'：點擊撤銷呼叫 undoCompleteSchedule(1)，倒數提示消失、checkbox 還原未勾選。完整輸出見 evidence/vitest-run-verbose.txt。\n補充後端資料驗證（manual_log，因前端測試 mock 了 API，未涵蓋實際 DB 寫入）：以 HTTP 直接呼叫 backend（localhost:8001）驗證完整狀態機與資料落地——建立測試排程 id=46（category='生活', project_id=1）並 commit 為 active，呼叫 PATCH /schedules/46/complete 轉為 pending_complete，重複呼叫同端點正確回傳 409（防止重複觸發），呼叫 PATCH /schedules/46/complete-commit 後查詢 DB：新建 task (1779087302011, status='done', category='生活', project_id=1, source='schedule')，schedule 46 已被刪除；另建 id=47 走 complete→complete-undo 路徑，確認還原為 active 且 category/project_id 不變。完整流程與查詢結果見 evidence/ac3-flow.txt、evidence/ac3-verify.txt。驗證後已清除測試資料（schedule 47、task 999001/1779087302011），確認 schedules 恢復 3 筆、tasks 恢復 8 筆，與驗證前的真實使用者資料一致。"
+  },
+  {
+    "ac_id": "AC-4",
+    "given_when_then": "Given 清單中有多筆不同基本類別的項目 / When 使用者點擊某個基本類別篩選 chip（例如「工作」） / Then 清單只顯示該類別的項目，其餘類別項目被隱藏；選擇「全部」可取消篩選",
+    "verification_method": "pytest",
+    "result": "PASS",
+    "evidence": "vitest run（frontend/src/components/ChecklistPage.test.jsx）: 'ChecklistPage category filter (AC-4) > filters items by the selected basic category chip' PASS。測試準備 category='工作'/'生活' 兩筆假資料，點擊「工作」chip 後斷言「工作事項」仍顯示、「生活事項」不在文件中（queryByText 回傳 null）；點擊「全部」後斷言「生活事項」恢復顯示。完整輸出見 evidence/vitest-run-verbose.txt。"
+  },
+  {
+    "ac_id": "AC-5",
+    "given_when_then": "Given 使用者開啟新增排程表單 / When 使用者未選擇基本類別就嘗試送出 / Then 表單阻擋送出並提示需選擇基本類別；基本類別下拉選項僅包含「工作/生活/學習/健康/其他」，不包含「未分類」",
+    "verification_method": "pytest",
+    "result": "PASS",
+    "evidence": "vitest run（frontend/src/components/AddScheduleForm.test.jsx）三則測試皆 PASS：(1) 'blocks submit and shows a hint when category is not selected'：填完日期/描述但不選類別，點擊「確認新增」後 onAdd 未被呼叫，且顯示「請選擇基本類別」；(2) 'category dropdown only offers the 5 fixed categories, not 未分類'：斷言 select 的 option 文字陣列恰為 ['選擇基本類別','工作','生活','學習','健康','其他']，不含「未分類」；(3) 'submits with the selected category once chosen'：選擇「工作」後送出，onAdd 收到 ('2026-09-05','買菜','工作',null)。完整輸出見 evidence/vitest-run-verbose.txt。"
+  },
+  {
+    "ac_id": "AC-6",
+    "given_when_then": "Given 使用者開啟新增排程表單 / When 使用者不點開專案類別區塊直接送出 / Then 排程仍可成功建立，project_id 為 null；若使用者點開後選擇既有專案或輸入新名稱建立，則該排程的 project_id 對應到選定或新建的專案",
+    "verification_method": "pytest",
+    "result": "PASS",
+    "evidence": "vitest run（frontend/src/components/AddScheduleForm.test.jsx，describe 'AddScheduleForm 專案類別可選 (AC-6, AC-7)'）四則測試皆 PASS：(1) 'defaults to collapsed with project left unset'：預設顯示「＋ 設定專案類別」，combobox 輸入框不存在；(2) 'submits with project_id null when the combobox is never opened'：不點開直接送出，onAdd 收到 project_id=null；(3) 'can select an existing project after expanding'：點開後選擇既有專案「既有專案」，按鈕文字變為「專案：既有專案」；(4) 'can create a new project from typed text'：輸入新名稱並點擊建立，斷言呼叫 createProject('新專案')，按鈕文字變為「專案：新專案」。完整輸出見 evidence/vitest-run-verbose.txt。\n補充說明：(3)(4) 兩則測試斷言的是選取/建立後 UI 標籤更新（代表 ProjectCombobox 的 onSelect 回呼已更新 AddScheduleForm 的 projectId state），未額外模擬點擊「確認新增」去斷言最終送出的 onAdd payload；經讀原始碼確認 AddScheduleForm.jsx 的 handleConfirm 直接使用同一個 projectId state 呼叫 onAdd(dateStr, description, category, projectId)（第 27 行），與 (2) 測試已驗證的送出路徑相同，因此該 state 正確即可保證送出正確，邏輯無缺口。"
+  },
+  {
+    "ac_id": "AC-7",
+    "given_when_then": "Given 使用者在專案類別選擇區輸入一個資料庫中不存在的專案名稱 / When 使用者確認建立 / Then projects 表新增一筆對應紀錄，且目前操作的排程/任務的 project_id 指向該新建專案；之後其他任務可從既有清單選到此專案",
+    "verification_method": "pytest",
+    "result": "PASS",
+    "evidence": "前端互動（pytest / vitest）：AddScheduleForm.test.jsx 'can create a new project from typed text' PASS——輸入未存在的專案名稱「新專案」，畫面顯示「建立「新專案」」選項，點擊後呼叫 createProject('新專案')，UI 更新為「專案：新專案」（見 evidence/vitest-run-verbose.txt）。\n補充後端資料驗證（manual_log）：直接呼叫 POST /api/projects（body: {\"name\":\"__verify_test_project__\"}），回應 {\"id\":1,\"name\":\"__verify_test_project__\"}（evidence/ac7-create-project.json）；隨後呼叫 GET /api/projects 確認該筆已持久化並可被列出（evidence/ac7-list-projects.json），對應「之後其他任務可從既有清單選到此專案」的資料行為要求（ProjectCombobox 展開時呼叫同一 GET /projects）。驗證後已刪除該測試專案，projects 表恢復為 0 筆（與驗證前一致）。"
+  },
+  {
+    "ac_id": "AC-8",
+    "given_when_then": "Given 一筆 schedule 具有 category='工作'、project_id 指向某專案 / When 該 schedule 透過 report/confirm 流程被確認完成 / Then 新建的 task 紀錄的 category 與 project_id 與原 schedule 相同，且結果以後端反查 schedule 為準（即使前端傳入不同或未傳分類值，結果不受影響）",
+    "verification_method": "manual_log",
+    "result": "PASS",
+    "evidence": "後端無自動化測試框架，依專案既有慣例以實際 HTTP 請求 + sqlite3 查詢驗證。步驟：(1) POST /api/schedules 建立 schedule id=45（category='工作', project_id=1），見 evidence/ac8-create-schedule.json；(2) PATCH /schedules/45/commit 轉為 active，見 evidence/ac8-commit-schedule.json；(3) POST /api/report/confirm 傳入 {task_ids:[999001], descriptions:['__verify_test_schedule_ac8__'], schedule_ids:[45]}——注意 ConfirmBody 結構上完全沒有 category/project_id 欄位可傳，天生無法由前端夾帶錯誤分類值，回應見 evidence/ac8-confirm-response.json；(4) 查詢 DB 確認新建 task 999001 的 category='工作'、project_id=1，與原 schedule 完全相符，且 schedule 45 已被刪除，見 evidence/ac8-verify-task.txt。原始碼 backend/routers/report.py confirm_report() 第 122-146 行以 zip(task_ids, descriptions, schedule_ids) 逐筆反查 schedule 的 category/project_id 寫入 task，不採用前端傳入值，符合 AC-8 要求。驗證後已刪除測試 schedule/task，恢復原資料筆數。"
+  },
+  {
+    "ac_id": "AC-9",
+    "given_when_then": "Given 資料庫 migration 前已存在不含 category 欄位的 schedules/tasks 舊資料 / When 執行資料庫 migration 後查詢這些舊資料 / Then 這些既有紀錄的 category 欄位值為「未分類」，應用程式不因欄位缺值而出錯；「未分類」不會出現在新建任務表單的可選類別選項中",
+    "verification_method": "manual_log",
+    "result": "PASS",
+    "evidence": "此為首次驗收，backend/agent.db 為專案既有（migration 前）真實資料庫，啟動 uvicorn 觸發 lifespan 內的 init_db()/migrate_schema() 後，直接查詢正式資料庫確認遷移結果，屬於最直接的實測證據（非另建測試庫模擬）：既有 3 筆 schedules（id 34/35/36，遷移前不含 category 欄位）遷移後皆為 category='未分類'（見驗證過程 curl GET /api/schedules 回應，3 筆皆 \"category\":\"未分類\"），應用程式讀取/顯示正常無報錯，符合 Then 前半段。schema 檢查確認 CHECK(category IN ('工作','生活','學習','健康','其他','未分類')) 約束存在（sqlite_master 查詢），且嘗試寫入不合法 category 值被正確拒絕（IntegrityError，同時作為 NFR-1 證據）。原始碼 static review：backend/database.py migrate_schema()（第 93-125 行）以 PRAGMA table_info 檢查欄位缺失才執行 ALTER TABLE ADD COLUMN ... DEFAULT '未分類'，schedules 因需擴充 status CHECK 約束而採整表重建（RENAME→CREATE→INSERT SELECT→DROP），邏輯與既有真實遷移結果一致。Then 後半段（「未分類」不出現在新建表單選項）由 pytest 覆蓋：AddScheduleForm.test.jsx 'category dropdown only offers the 5 fixed categories, not 未分類' PASS（frontend/src/constants.js CATEGORIES 常數本就不含「未分類」）。"
+  },
+  {
+    "ac_id": "NFR-1",
+    "given_when_then": "資料一致性 — schedules/tasks 的 category 欄位須以資料庫層級約束限制在合法值內。標準：schema 對 category 欄位套用 CHECK(category IN (...)) 約束，非法值寫入時資料庫直接拒絕。",
+    "verification_method": "manual_log",
+    "result": "PASS",
+    "evidence": "以 sqlite3 直接對正式 agent.db 的 schedules 表執行 INSERT INTO schedules (date, description, category) VALUES ('2026-09-01','invalid-cat-test','not-a-real-category')，資料庫拋出 sqlite3.IntegrityError: CHECK constraint failed: category IN (...)，寫入被拒絕，未產生髒資料（該筆從未寫入，無需清理）。查詢 sqlite_master 確認 schedules 與 tasks 兩表的 CREATE TABLE 語句皆含 CHECK(category IN ('工作','生活','學習','健康','其他','未分類')) 約束。"
+  },
+  {
+    "ac_id": "NFR-2",
+    "given_when_then": "向下相容 — 既有匯報/排程頁面的行為（尤其是 undo 5 秒機制與 SSE 事件順序）不因本次改動被破壞。標準：既有匯報/排程頁面手動迴歸測試通過，SSE event 順序與現行一致。",
+    "verification_method": "static_review",
+    "result": "PASS",
+    "evidence": "git diff 比對本次改動前後的 backend/routers/report.py：trigger_report()（GET /report，SSE 事件產生邏輯，event_stream() 內 completed_task → schedule_task → chunk → done 順序）完全沒有改動；僅 confirm_report()（POST /report/confirm）因 AC-8 需求新增 schedule_ids 反查分類邏輯，且將 schedule_ids 從『非必要、過濾 null』改為『與 task_ids 等長、逐一對應（null 佔位）』——此改動同時同步調整了 frontend/src/App.jsx 的 handleReportConfirm() 呼叫端（scheduleIds 從 filter 改為 map(?? null)），兩端一致，行為上因現行『匯報頁可勾選任務一律源自排程』的既有不變量成立，實際不影響現有匯報流程結果。backend/routers/schedule.py diff 確認既有 PATCH /schedules/{id}（update）、PATCH /schedules/{id}/commit、DELETE /schedules/{id} 三個端點程式碼未被改動，新增的 /complete、/complete-undo、/complete-commit 為附加端點。frontend/src/App.jsx diff 確認既有 handleReport/handleReportConfirm/handleSchedule/handleAddSchedule 等既有函式僅新增必要參數（category/projectId）與型別放寬（schedule_ids 支援 null），undoItems/ConfirmBar 5 秒撤銷架構（undoTimerRef、flushPendingCommits）完全未變動；清單頁改用 ChecklistItem 自有的獨立計時器（不共用 undoItems），符合 plan.md 技術決策記錄的隔離設計。\n補充 manual_log：實測既有『新增排程』5 秒撤銷路徑（POST /schedules → pending_undo → PATCH /schedules/{id}/commit → active）於本次驗證過程中（AC-3、AC-8 案例的排程建立步驟）執行多次皆正常運作，見 evidence/ac3-flow.txt、evidence/ac8-create-schedule.json、evidence/ac8-commit-schedule.json。未實際觸發 GET /report 端到端串流（會呼叫真實 Claude API 產生費用），以程式碼零異動作為 SSE 順序未變的主要依據。"
+  }
+]

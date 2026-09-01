@@ -284,6 +284,149 @@ body {
   padding: 2px 0;
 }
 
+/* Category chips */
+.category-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+.chip {
+  padding: 3px 12px;
+  border: 1px solid #ccc;
+  border-radius: 999px;
+  background: #fff;
+  color: #555;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.chip:hover { background: #f0f0f0; }
+.chip-active {
+  background: #333;
+  border-color: #333;
+  color: #fff;
+}
+
+/* Category tag */
+.category-tag {
+  font-size: 11px;
+  border-radius: 3px;
+  padding: 0 6px;
+  line-height: 1.7;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.category-工作 { background: #e0edff; color: #2554b8; border-color: #bcd6ff; }
+.category-生活 { background: #e3f7e8; color: #1f7a3c; border-color: #bfe9ca; }
+.category-學習 { background: #f1e6ff; color: #6a2fbd; border-color: #ddc7fb; }
+.category-健康 { background: #ffe6ea; color: #b8244b; border-color: #ffc4cf; }
+.category-其他 { background: #fff3d9; color: #966a00; border-color: #ffe2a3; }
+.category-未分類 { background: #eee; color: #777; border-color: #ddd; }
+
+.project-tag {
+  font-size: 11px;
+  color: #888;
+  border: 1px solid #ddd;
+  border-radius: 3px;
+  padding: 0 6px;
+  line-height: 1.7;
+  white-space: nowrap;
+}
+
+/* Checklist page */
+.checklist-section { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+.checklist-section-title {
+  font-size: 12px;
+  color: #888;
+  font-weight: 600;
+  margin-top: 6px;
+}
+.checklist-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 0;
+}
+.checklist-item-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  flex: 1;
+  min-width: 0;
+}
+.checklist-item-main input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; flex-shrink: 0; }
+.checklist-desc { font-size: 15px; }
+.checklist-desc.checked { text-decoration: line-through; color: #888; }
+.checklist-undo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #555;
+  white-space: nowrap;
+}
+
+/* Project combobox */
+.project-toggle-btn {
+  align-self: flex-start;
+  padding: 4px 10px;
+  border: 1px dashed #aaa;
+  border-radius: 4px;
+  background: #fff;
+  color: #666;
+  font-size: 13px;
+  cursor: pointer;
+}
+.project-toggle-btn:hover { background: #f5f5f5; border-color: #888; }
+.project-combobox {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  padding: 8px;
+}
+.project-search-input {
+  padding: 5px 8px;
+  border: 1px solid #aaa;
+  border-radius: 4px;
+  font-size: 13px;
+  font-family: inherit;
+}
+.project-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 140px;
+  overflow-y: auto;
+}
+.project-option {
+  text-align: left;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  font-size: 13px;
+  cursor: pointer;
+}
+.project-option:hover { background: #f0f0f0; }
+.project-option-create { color: #2554b8; }
+.project-option-clear { color: #888; }
+
+/* Category select (Add schedule form) */
+.category-select {
+  padding: 6px 10px;
+  border: 1px solid #aaa;
+  border-radius: 4px;
+  font-size: 14px;
+  font-family: inherit;
+  background: #fff;
+}
+.category-error { font-size: 12px; color: #c33; }
+
 /* Misc */
 .ai-feedback { font-size: 13px; color: #666; font-style: italic; margin-top: 4px; }
 .done-item { font-size: 14px; color: #4a4; }

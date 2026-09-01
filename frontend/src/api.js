@@ -6,11 +6,11 @@ export async function getSchedules() {
   return res.json();
 }
 
-export async function createSchedule(date, description) {
+export async function createSchedule(date, description, category, projectId = null) {
   const res = await fetch(`${BASE}/schedules`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ date, description }),
+    body: JSON.stringify({ date, description, category, project_id: projectId }),
   });
   if (!res.ok) throw new Error("Failed to create schedule");
   return res.json();
@@ -56,6 +56,40 @@ export async function commitTask(id) {
 export async function deleteTask(id) {
   const res = await fetch(`${BASE}/tasks/${id}`, { method: "DELETE" });
   if (!res.ok && res.status !== 204) throw new Error("Failed to delete task");
+}
+
+export async function completeSchedule(id) {
+  const res = await fetch(`${BASE}/schedules/${id}/complete`, { method: "PATCH" });
+  if (!res.ok) throw new Error("Failed to complete schedule");
+  return res.json();
+}
+
+export async function undoCompleteSchedule(id) {
+  const res = await fetch(`${BASE}/schedules/${id}/complete-undo`, { method: "PATCH" });
+  if (!res.ok) throw new Error("Failed to undo schedule completion");
+  return res.json();
+}
+
+export async function commitCompleteSchedule(id) {
+  const res = await fetch(`${BASE}/schedules/${id}/complete-commit`, { method: "PATCH" });
+  if (!res.ok) throw new Error("Failed to commit schedule completion");
+  return res.json();
+}
+
+export async function getProjects() {
+  const res = await fetch(`${BASE}/projects`);
+  if (!res.ok) throw new Error("Failed to fetch projects");
+  return res.json();
+}
+
+export async function createProject(name) {
+  const res = await fetch(`${BASE}/projects`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  if (!res.ok) throw new Error("Failed to create project");
+  return res.json();
 }
 
 export async function getSettings() {

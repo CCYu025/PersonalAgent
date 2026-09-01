@@ -1,0 +1,3 @@
+AC-3 commit-path task row: (1779087302011, '__verify_test_schedule_ac3_commit__', 'done', '生活', 1, 'schedule')
+schedule 46 (should be None, deleted): None
+schedule 47 (should be active, undone): (47, 'active', '學習', None)

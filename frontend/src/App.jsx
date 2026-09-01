@@ -5,6 +5,7 @@ import ScheduleItem from "./components/ScheduleItem";
 import AddScheduleForm from "./components/AddScheduleForm";
 import ConfirmBar from "./components/ConfirmBar";
 import SettingsPanel from "./components/SettingsPanel";
+import ChecklistPage from "./components/ChecklistPage";
 import {
   streamReport,
   confirmReport,
@@ -18,7 +19,7 @@ import {
 } from "./api";
 import "./App.css";
 
-const VIEWS = { NONE: "none", REPORT: "report", SCHEDULE: "schedule", SETTINGS: "settings" };
+const VIEWS = { NONE: "none", REPORT: "report", CHECKLIST: "checklist", SCHEDULE: "schedule", SETTINGS: "settings" };
 
 export default function App() {
   const [view, setView] = useState(VIEWS.NONE);
@@ -130,9 +131,7 @@ export default function App() {
     const ids = [...checkedIds];
     const confirmedTasks = tasks.filter((t) => ids.includes(t.id));
     const descs = confirmedTasks.map((t) => t.description);
-    const scheduleIds = confirmedTasks
-      .map((t) => t.scheduleId)
-      .filter((sid) => sid != null);
+    const scheduleIds = confirmedTasks.map((t) => t.scheduleId ?? null);
     if (ids.length === 0) return;
     try {
       const result = await confirmReport(ids, descs, scheduleIds);
@@ -159,6 +158,11 @@ export default function App() {
     setUndoItems(null);
   }
 
+  function handleChecklist() {
+    flushPendingCommits();
+    setView(VIEWS.CHECKLIST);
+  }
+
   async function handleSchedule() {
     flushPendingCommits();
     setView(VIEWS.SCHEDULE);
@@ -173,10 +177,13 @@ export default function App() {
     }
   }
 
-  async function handleAddSchedule(date, description) {
+  async function handleAddSchedule(date, description, category, projectId) {
     try {
-      const result = await createSchedule(date, description);
-      setSchedules((prev) => [...prev, { id: result.id, date, description, status: "active" }]);
+      const result = await createSchedule(date, description, category, projectId);
+      setSchedules((prev) => [
+        ...prev,
+        { id: result.id, date, description, status: "active", category, project_id: projectId },
+      ]);
       setShowAddForm(false);
       addSection({ type: "schedule_add", date, description, sameDayCount: result.same_day_count });
       setUndoItems([{ commit: () => commitSchedule(result.id), undo: () => deleteSchedule(result.id) }]);
@@ -273,6 +280,7 @@ export default function App() {
     <div className="app">
       <div className="toolbar">
         <button className="tool-btn" onClick={handleReport} disabled={loading}>匯報</button>
+        <button className="tool-btn" onClick={handleChecklist} disabled={loading}>清單</button>
         <button className="tool-btn" onClick={handleSchedule} disabled={loading}>排程</button>
         <button className="tool-btn settings-btn" onClick={() => { flushPendingCommits(); setView(VIEWS.SETTINGS); setUndoItems(null); }} disabled={loading} title="設定">⚙</button>
       </div>
@@ -305,6 +313,8 @@ export default function App() {
             )}
           </div>
         )}
+
+        {view === VIEWS.CHECKLIST && <ChecklistPage />}
 
         {view === VIEWS.SCHEDULE && (
           <div className="section">
